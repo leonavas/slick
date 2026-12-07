@@ -253,8 +253,13 @@ pub fn run() -> ! {
             }
             NewWindowResponse::Deny
         })
+        // Only Slack's client hands over a session: a page elsewhere could
+        // call `window.ipc` with one of its own.
         .with_ipc_handler(move |req| {
-            let _ = proxy.send_event(Msg::Found(req.into_body()));
+            let from = req.uri();
+            if from.scheme_str() == Some("https") && from.host() == Some("app.slack.com") {
+                let _ = proxy.send_event(Msg::Found(req.into_body()));
+            }
         });
     #[cfg(target_os = "linux")]
     let webview = {

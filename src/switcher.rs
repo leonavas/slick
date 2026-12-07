@@ -35,12 +35,15 @@ pub struct WsInfo {
 }
 
 /// A switch asked for by a key or a click; `Workspaces` carries it out.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SwitchReq {
     /// To the workspace at this index (Ctrl+1..9 and the dropdown's rows).
     To(usize),
     /// "Add a workspace": a new one, starting at the sign-in screen.
     Add,
+    /// A Slack link to another workspace, clicked in a message: opened in
+    /// that one if signed in here, else in the browser.
+    Link(String),
 }
 
 /// Where the last draw put the dropdown's rows, for mouse clicks, and the

@@ -245,10 +245,7 @@ impl App {
         // Like Slack, "também enviar" is for one reply.
         t.broadcast = false;
         t.scroll = 0;
-        self.spawn(move |s| {
-            let res = s.reply(&chan, &ts, &text, broadcast);
-            Event::Replied { chan, ts, text, res }
-        });
+        self.queue_text(crate::attach::Target { chan, thread: Some(ts) }, text, broadcast);
     }
 
     pub(crate) fn scroll_thread(&mut self, delta: isize) {

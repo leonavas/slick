@@ -83,41 +83,6 @@ fn team_name(t: &str) -> Option<String> {
     if id { Some(t.to_string()) } else { crate::config::workspace_name(t) }
 }
 
-/// A Slack link to a message, `https://acme.slack.com/archives/C0123/p1760000000000100`
-/// (`?thread_ts=…` for a reply), or to a conversation in the web client,
-/// `https://app.slack.com/client/T0AAA/C0123`: (workspace, conversation, ts, thread).
-fn permalink(url: &str) -> Option<(Option<String>, String, Option<String>, Option<String>)> {
-    let rest = url.trim().strip_prefix("https://").or_else(|| url.trim().strip_prefix("http://"))?;
-    let (host, path) = rest.split_once('/')?;
-    let (path, query) = path.split_once('?').unwrap_or((path, ""));
-    let parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
-    let conv_ok = |c: &str| !c.is_empty() && c.chars().all(|c| c.is_ascii_alphanumeric());
-    if host == "app.slack.com" {
-        return match parts.as_slice() {
-            ["client", team, conv, ..] if conv_ok(conv) => Some((Some(team.to_string()), conv.to_string(), None, None)),
-            _ => None,
-        };
-    }
-    let domain = host.strip_suffix(".slack.com")?;
-    let (conv, p) = match parts.as_slice() {
-        ["archives", conv, p, ..] => (*conv, Some(*p)),
-        ["archives", conv] => (*conv, None),
-        _ => return None,
-    };
-    if !conv_ok(conv) {
-        return None;
-    }
-    // p1760000000000100 → 1760000000.000100
-    let ts = p.and_then(|p| p.strip_prefix('p')).filter(|d| d.len() > 6 && d.chars().all(|c| c.is_ascii_digit())).map(|d| {
-        let (secs, micros) = d.split_at(d.len() - 6);
-        format!("{secs}.{micros}")
-    });
-    let thread = query.split('&').find_map(|kv| kv.strip_prefix("thread_ts=")).filter(|t| !t.is_empty()).map(String::from);
-    // The thread's own first message is not a reply in it.
-    let thread = thread.filter(|t| ts.as_ref() != Some(t));
-    Some((crate::config::workspace_name(domain), conv.to_string(), ts, thread))
-}
-
 /// `slick open <conversation|link> [ts] [--thread <ts>] [--team <workspace>] [--background]`.
 fn open(args: &[String]) -> Next {
     let (args_left, mut team) = take_team(args);
@@ -132,12 +97,12 @@ fn open(args: &[String]) -> Next {
     }
     let Some(first) = pos.first().cloned() else { return usage_error() };
     let (conv, mut ts) = (first.clone(), pos.get(1).cloned());
-    let conv = match permalink(&first) {
-        Some((t, c, link_ts, link_thread)) => {
-            team = team.or(t);
-            ts = ts.or(link_ts);
-            thread = thread.or(link_thread);
-            c
+    let conv = match crate::blocks::permalink(&first) {
+        Some(link) => {
+            team = team.or(link.team);
+            ts = ts.or(link.ts);
+            thread = thread.or(link.thread);
+            link.chan
         }
         None => conv,
     };

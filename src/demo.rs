@@ -316,6 +316,13 @@ fn acme(c: &Clock) -> Space {
         json!({ "user": "U0DIEGO", "ts": t(2900), "text": "Sunset from yesterday's trail run :sunrise_over_mountains:",
                 "files": [image("F0SUNSET", "trail-sunset.png", "U0DIEGO", "sunset.png")],
                 "reactions": [{ "name": "star_struck", "users": ["U0PRIYA", "U0HANA", ME], "count": 3 }, { "name": "party-blob", "users": ["U0NOAH"], "count": 1 }] }),
+        json!({ "user": ME, "ts": t(2000), "text": "Worth a read before Friday's retro: <https://blog.acme.example/postmortems>",
+                "attachments": [{ "id": 1, "color": "#3b7ddd", "service_name": "Acme Engineering Blog", "title": "Writing postmortems people actually read",
+                                  "title_link": "https://blog.acme.example/postmortems", "from_url": "https://blog.acme.example/postmortems",
+                                  "text": "Most postmortems are written once and never opened again. Ours used to be.\n\nWhat changed:\n• A one-line summary at the top, before any timeline\n• The customer's view first: what they saw and for how long\n• Timelines in local time, with the decision points marked\n• What we got lucky with, not only what went wrong\n• One owner per follow-up, with a date\n\nWe also stopped writing them alone. Two people, one hour, right after the incident review, while it is still fresh.\n\nThe template is in the handbook. Copy it, fill the top, and send it to the channel before the end of the week.\n\nThe best ones read like a short story: what we expected, what happened instead, and what we will do so it doesn't happen again." }] }),
+        json!({ "user": "U0HANA", "ts": t(1500), "text": format!(
+            "Kai's plant bot idea in <https://sideprojects.slack.com/archives/C1IDEAS/p{}|Side Projects #ideas> would make a great hack day project. The keyboard crowd is in <slack://channel?team=T0SIDE&id=C1KEYBOARDS|#keyboards>.",
+            t(5000).replace('.', "")) }),
     ]);
     h("C0DESIGN", vec![
         json!({ "user": "U0PRIYA", "ts": t(86400 * 5), "text": "Moodboard for the new landing page:",
@@ -914,6 +921,16 @@ fn answer(d: &mut Space, method: &str, params: &[(&str, &str)]) -> Value {
             }
             json!({ "ok": true })
         }
+        "chat.deleteAttachment" => {
+            let id = p("attachment");
+            match find_mut(d, p("channel"), p("ts")).and_then(|m| m["attachments"].as_array_mut()) {
+                Some(list) if list.iter().any(|a| a["id"].to_string().trim_matches('"') == id) => {
+                    list.retain(|a| a["id"].to_string().trim_matches('"') != id);
+                    json!({ "ok": true })
+                }
+                _ => json!({ "ok": false, "error": "attachment_not_found" }),
+            }
+        }
         "conversations.open" => {
             let who: Vec<&str> = p("users").split(',').filter(|s| !s.is_empty()).collect();
             let found = (who.len() == 1).then(|| d.convs.iter().find(|c| c["is_im"] == true && c["user"] == who[0]).cloned()).flatten();
@@ -980,7 +997,7 @@ fn answer(d: &mut Space, method: &str, params: &[(&str, &str)]) -> Value {
 }
 
 /// The calls whose parameters go to `$SLICK_DEMO_DIR/api.log`, to see what an app or Slack was told.
-const LOGGED: &[&str] = &["blocks.actions", "chat.attachmentAction", "files.info", "files.getUploadURLExternal", "files.completeUploadExternal", "users.profile.set"];
+const LOGGED: &[&str] = &["blocks.actions", "chat.attachmentAction", "chat.deleteAttachment", "files.info", "files.getUploadURLExternal", "files.completeUploadExternal", "users.profile.set"];
 
 /// A line of `api.log`: the time, the method and its parameters as JSON.
 fn log(method: &str, params: &[(&str, &str)]) {

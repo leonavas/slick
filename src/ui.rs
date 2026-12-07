@@ -2396,8 +2396,10 @@ fn lines_with(
         blocks::drop_author(&mut pieces, &author);
         app.apply_picks(m, &mut pieces);
         for p in &mut pieces {
-            if let blocks::Piece::Card(c) = p {
-                c.refresh = app.card_refresh(&c.ts, &c.entity);
+            match p {
+                blocks::Piece::Card(c) => c.refresh = app.card_refresh(&c.ts, &c.entity),
+                blocks::Piece::Bar(_, _, fold) => fold.open = app.folds.contains(&fold.key),
+                _ => {}
             }
         }
         let mut rich = blocks::render(&pieces, body_width, font, if muted { dim().italic() } else { Style::new() });

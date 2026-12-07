@@ -28,6 +28,7 @@ mod mention;
 mod markup;
 #[cfg(target_os = "linux")]
 mod notify;
+mod outbox;
 #[cfg(not(target_os = "linux"))]
 mod login_window;
 mod pause;

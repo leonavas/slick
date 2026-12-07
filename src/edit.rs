@@ -33,6 +33,7 @@ const PIN: &str = "\u{f08d}";
 const LINK: &str = "\u{f0c1}";
 const COPY: &str = "\u{f0c5}";
 const TRASH: &str = "\u{f1f8}";
+const UNLINK: &str = "\u{f127}";
 /// Conversations the forward dialog lists.
 const ROWS: usize = 8;
 
@@ -105,6 +106,9 @@ pub enum Act {
     /// Asks first.
     Delete,
     DeleteNow,
+    /// Your message's link previews (`chat.deleteAttachment`); asks first.
+    RemovePreviews,
+    RemovePreviewsNow,
     Cancel,
 }
 
@@ -119,7 +123,7 @@ pub struct Item {
 
 impl Item {
     pub fn danger(&self) -> bool {
-        matches!(self.act, Act::Delete | Act::DeleteNow)
+        matches!(self.act, Act::Delete | Act::DeleteNow | Act::RemovePreviewsNow)
     }
 }
 
@@ -128,6 +132,8 @@ pub enum Ev {
     Updated { chan: String, old: Message, res: Res<Message> },
     Deleted { chan: String, old: Message, res: Res<()> },
     Pinned { chan: String, ts: String, on: bool, res: Res<()> },
+    /// `old`: the message's attachments before, put back if Slack said no.
+    PreviewsRemoved { chan: String, ts: String, old: serde_json::Value, res: Res<()> },
     SavedOne { chan: String, ts: String, on: bool, res: Res<()> },
     Subscribed { chan: String, ts: String, on: bool, res: Res<()> },
     Unread(Res<()>),
@@ -462,7 +468,13 @@ impl App {
             (entry(COPY, tr("Copy message", "Copiar mensagem"), "Ctrl+C"), it(Act::CopyText)),
         ]);
         if mine {
-            items.extend([sep(), (entry(TRASH, tr("Delete message…", "Excluir mensagem…"), "Del"), it(Act::Delete))]);
+            items.push(sep());
+            match previews(&m).len() {
+                0 => {}
+                1 => items.push((entry(UNLINK, tr("Remove preview…", "Remover pré-visualização…"), ""), it(Act::RemovePreviews))),
+                _ => items.push((entry(UNLINK, tr("Remove previews…", "Remover pré-visualizações…"), ""), it(Act::RemovePreviews))),
+            }
+            items.push((entry(TRASH, tr("Delete message…", "Excluir mensagem…"), "Del"), it(Act::Delete)));
         }
         self.edit.selected = Some(Sel { thread, ts });
         self.focus = if thread { Focus::Thread } else { Focus::Input };
@@ -553,6 +565,15 @@ impl App {
                 return false;
             }
             Act::DeleteNow => self.delete(it.chan, m),
+            Act::RemovePreviews => {
+                let items = vec![
+                    (entry(UNLINK, tr("Remove? Enter confirms", "Remover? Enter confirma"), "Enter"), item(Act::RemovePreviewsNow)),
+                    (entry(" ", tr("Cancel", "Cancelar"), "Esc"), item(Act::Cancel)),
+                ];
+                self.submenu(&it, items);
+                return false;
+            }
+            Act::RemovePreviewsNow => self.remove_previews(it.chan, m),
         }
         true
     }
@@ -638,6 +659,24 @@ impl App {
         self.spawn(move |s| {
             let res = s.call("chat.delete", &[("channel", &chan), ("ts", &ts)]).map(|_| ());
             Event::Edit(Ev::Deleted { chan, old, res })
+        });
+    }
+
+    /// Takes your message's link previews off: here at once, then in Slack.
+    fn remove_previews(&mut self, chan: String, m: Message) {
+        let ids = previews(&m);
+        if ids.is_empty() || !self.is_mine(&m) {
+            return;
+        }
+        self.each_copy(&chan, &m.ts, |x| {
+            if let Some(list) = x.attachments.as_array_mut() {
+                list.retain(|a| preview_id(a).is_none());
+            }
+        });
+        let (ts, old) = (m.ts, m.attachments);
+        self.spawn(move |s| {
+            let res = ids.iter().try_for_each(|id| s.call("chat.deleteAttachment", &[("channel", &chan), ("ts", &ts), ("attachment", id)]).map(|_| ()));
+            Event::Edit(Ev::PreviewsRemoved { chan, ts, old, res })
         });
     }
 
@@ -727,6 +766,11 @@ impl App {
                         m.pinned_to.push(chan.clone());
                     }
                 });
+            }
+            Ev::PreviewsRemoved { res: Ok(()), .. } => {}
+            Ev::PreviewsRemoved { chan, ts, old, res: Err(e) } => {
+                self.error = Some(e);
+                self.each_copy(&chan, &ts, |m| m.attachments = old.clone());
             }
             Ev::SavedOne { res: Ok(()), .. } => {}
             Ev::SavedOne { chan, ts, on, res: Err(e) } => {
@@ -950,4 +994,40 @@ pub fn draw(f: &mut Frame, app: &mut App) {
     }
     let foot = Rect::new(inner.x, inner.bottom() - 1, inner.width, 1);
     f.render_widget(Paragraph::new(tr(" Enter sends the link · Esc cancels", " Enter envia o link · Esc cancela")).style(dim()), foot);
+}
+
+/// A link preview's id: an attachment that isn't a shared message.
+fn preview_id(a: &serde_json::Value) -> Option<String> {
+    if a["is_share"] == true || a["is_msg_unfurl"] == true {
+        return None;
+    }
+    a["id"].as_u64().map(|n| n.to_string()).or_else(|| a["id"].as_str().filter(|s| !s.is_empty()).map(String::from))
+}
+
+/// The ids of a message's link previews, which its author can take off.
+fn previews(m: &Message) -> Vec<String> {
+    m.attachments.as_array().into_iter().flatten().filter_map(preview_id).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn previews_are_link_previews_only() {
+        let m = parse_message(&json!({
+            "ts": "1.0", "user": "U0ME", "text": "see",
+            "attachments": [
+                { "id": 1, "title": "A page", "from_url": "https://example.com" },
+                { "id": 2, "is_share": true, "text": "shared" },
+                { "id": 3, "is_msg_unfurl": true, "text": "unfurled message" },
+                { "id": "4", "title": "Another" },
+                { "title": "no id" },
+            ]
+        }));
+        assert_eq!(previews(&m), vec!["1".to_string(), "4".to_string()]);
+        let none = parse_message(&json!({ "ts": "1.0", "user": "U0ME", "text": "plain" }));
+        assert!(previews(&none).is_empty());
+    }
 }

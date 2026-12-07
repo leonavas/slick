@@ -675,6 +675,10 @@ pub struct App {
     pub section: Option<crate::section::Dialog>,
     /// Pictures pasted into the message boxes, waiting to be sent.
     pub attach: crate::attach::Attach,
+    /// What each box sent, going out in order (`outbox`).
+    pub outbox: crate::outbox::Outbox,
+    /// Long link previews opened past "Show more", by `blocks::Fold` key.
+    pub folds: HashSet<String>,
     /// The channel details popup, opened from the header's name.
     pub details: Option<crate::details::Details>,
     /// The threads you follow, and their view in the main pane.
@@ -852,6 +856,8 @@ impl App {
             account: Default::default(),
             section: None,
             attach: Default::default(),
+            outbox: Default::default(),
+            folds: Default::default(),
             details: None,
             threads: Default::default(),
             activity: Default::default(),
@@ -2679,6 +2685,7 @@ impl App {
         if !self.unfurls.is_empty() {
             self.tick_unfurls();
         }
+        self.tick_outbox();
         let now = Instant::now();
         if self.start_at.is_some_and(|t| t <= now) {
             self.start_at = None;
@@ -2789,6 +2796,11 @@ impl App {
 
     pub fn handle(&mut self, ev: Event) {
         self.dirty = true;
+        match &ev {
+            Event::Sent { chan, .. } => self.text_done(&crate::attach::Target { chan: chan.clone(), thread: None }),
+            Event::Replied { chan, ts, .. } => self.text_done(&crate::attach::Target { chan: chan.clone(), thread: Some(ts.clone()) }),
+            _ => {}
+        }
         let ev = match ev {
             Event::Auth(Err(e)) | Event::Users(Err(e)) | Event::Convs(Err(e)) | Event::Stars(Err(e))
                 if is_auth_error(&e) =>
@@ -3203,6 +3215,9 @@ impl App {
                 self.menu = None;
                 self.viewer = None;
                 self.dialog = None;
+                if crate::blocks::is_person(&conv) {
+                    return self.open_dm(conv);
+                }
                 self.open(conv.clone());
                 // A thread alone (`--thread <root>`) opens it at its root.
                 let Some(ts) = ts.or_else(|| thread.clone()) else { return };
@@ -3264,24 +3279,38 @@ impl App {
         self.show_original(chan, ts, thread);
     }
 
-    /// A Slack link to this workspace (a message's, a conversation's): where
-    /// it points, to open here.
+    /// A Slack link to this workspace (a message's, a conversation's, a
+    /// person's), or to none in particular: where it points, to open here.
     pub(crate) fn own_permalink(&self, url: &str) -> Option<crate::blocks::Permalink> {
         let me = self.me.as_ref()?;
-        let host = url.split_once("://")?.1.split('/').next()?;
-        let ours = (!me.domain.is_empty() && host == format!("{}.slack.com", me.domain))
-            || (host == "app.slack.com" && url.contains(&format!("/client/{}/", me.team_id)));
-        ours.then(|| crate::blocks::permalink(url)).flatten()
+        let link = crate::blocks::permalink(url)?;
+        let ours = link.team.as_deref().is_none_or(|t| t == me.team_id || (!me.domain.is_empty() && t.eq_ignore_ascii_case(&me.domain)));
+        ours.then_some(link)
     }
 
-    /// A link clicked in a message: one to this workspace opens here.
+    /// A link clicked in a message: one to this workspace opens here, one to
+    /// another goes to it (`Workspaces`, which sends it to the browser when
+    /// none signed in here is that one). Out of slick only web pages and mail:
+    /// no file: or any scheme that would hand it to another program.
     pub(crate) fn follow_link(&mut self, url: &str) {
         match self.own_permalink(url) {
-            Some(crate::blocks::Permalink { chan, ts: Some(ts), thread }) => self.open_original(chan, ts, thread),
+            Some(crate::blocks::Permalink { chan, .. }) if crate::blocks::is_person(&chan) => self.open_dm(chan),
+            Some(crate::blocks::Permalink { chan, ts: Some(ts), thread, .. }) => self.open_original(chan, ts, thread),
             Some(crate::blocks::Permalink { chan, ts: None, .. }) if self.convs.iter().any(|c| c.id == chan) || self.directory.find(&chan).is_some() => {
                 self.open(chan)
             }
-            _ => self.open_url(url),
+            None if crate::blocks::permalink(url).is_some() => self.switch_req = Some(crate::switcher::SwitchReq::Link(url.to_string())),
+            _ => self.open_web(url),
+        }
+    }
+
+    /// A web page or an email address, with the system's opener.
+    pub(crate) fn open_web(&mut self, url: &str) {
+        let lower = url.trim_start().to_ascii_lowercase();
+        if ["https://", "http://", "mailto:"].iter().any(|p| lower.starts_with(p)) {
+            self.open_url(url.trim());
+        } else {
+            self.brief(tr("Not opening a link of this kind", "Esse tipo de link não é aberto").into(), 3);
         }
     }
 
@@ -4430,6 +4459,14 @@ impl App {
                         self.dirty = true;
                         return;
                     }
+                    crate::blocks::Target::Fold(key) => {
+                        let key = key.clone();
+                        if !self.folds.remove(&key) {
+                            self.folds.insert(key);
+                        }
+                        self.dirty = true;
+                        return;
+                    }
                     // An emoji: the character, or a custom one's :name:.
                     crate::blocks::Target::Emoji(name, text) => {
                         let (name, text) = (name.clone(), text.clone());
@@ -4506,10 +4543,7 @@ impl App {
         let text = self.editor.take().trim().to_string();
         // What is sent shows with the newest messages.
         self.to_present();
-        self.spawn(move |s| {
-            let res = s.post(&chan, &text);
-            Event::Sent { chan, text, res }
-        });
+        self.queue_text(crate::attach::Target { chan, thread: None }, text, false);
     }
 }
 

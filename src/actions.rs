@@ -573,7 +573,7 @@ fn walk(pieces: &mut [Piece], f: &dyn Fn(&mut Button)) {
         match p {
             Piece::Text(_, Some(Accessory::Button(b))) => f(b),
             Piece::Controls(bs) => bs.iter_mut().for_each(f),
-            Piece::Bar(_, inner) => walk(inner, f),
+            Piece::Bar(_, inner, _) => walk(inner, f),
             _ => {}
         }
     }

@@ -175,6 +175,25 @@ impl Workspaces {
         }
     }
 
+    /// A link to another workspace: on screen there, and opened as a click
+    /// in it would.
+    fn follow_link(&mut self, url: &str) {
+        let team = crate::blocks::permalink(url).and_then(|l| l.team);
+        match team.and_then(|t| self.list.iter().position(|w| w.is(&t) && w.app.login.is_none())) {
+            Some(i) => {
+                self.switch_to(i);
+                let app = &mut self.list[i].app;
+                app.follow_link(url);
+                // Not its own after all (its `auth.test` hasn't answered): no ping-pong.
+                if matches!(app.switch_req, Some(SwitchReq::Link(_))) {
+                    app.switch_req = None;
+                    app.open_web(url);
+                }
+            }
+            None => self.active_mut().open_web(url),
+        }
+    }
+
     /// Pausing notifications pauses them in every signed-in workspace.
     fn dnd(&mut self, req: DndAll) {
         for w in self.list.iter_mut().filter(|w| w.app.login.is_none()) {
@@ -303,6 +322,7 @@ impl Workspaces {
             match req {
                 SwitchReq::To(i) => self.switch_to(i),
                 SwitchReq::Add => self.add(),
+                SwitchReq::Link(url) => self.follow_link(&url),
             }
         }
     }

@@ -51,7 +51,11 @@ screen (from a local cache) and refreshes in the background.
   (`Ctrl+Shift+Enter`, or `Alt+S`): title, type, content and a message.
 - Uploads you can watch: a progress bar on each attachment, then "Sending…";
   `Esc` or the card's ✕ cancels it midway and puts the text back in the box.
-- Block Kit and attachments rendered the way Slack draws them, with clickable buttons.
+  What you send while a file goes up waits for it, so messages land in the order you sent them.
+- Block Kit and attachments rendered the way Slack draws them, with clickable buttons;
+  a long link preview folds under "Show more", and you can remove the previews from your own message.
+- Slack links open in slick: a message's, the web app's or the desktop app's (`slack://`), in
+  whichever signed-in workspace they belong to; out of slick only web pages and mail.
 - App buttons, menus, checkboxes and pickers answer clicks (`blocks.actions`), asking first when the app wants a confirmation; tables, Markdown and input blocks are drawn.
 - Apps' messages with their name and picture; a click opens the app's profile.
 - Message actions: edit, delete, forward, save for later, remind me, mark as

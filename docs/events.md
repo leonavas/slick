@@ -255,7 +255,9 @@ thread with `--thread`), and brings the window to the front (Hyprland) unless
 `--background` is given. With slick closed it opens it, in a new terminal
 window (`xdg-terminal-exec`) when not run from one. It also takes a link
 to a message, as Slack copies it (`https://acme.slack.com/archives/C0123/p1760000000000100`,
-with `?thread_ts=…` for a reply). `--team` names the workspace, by id
+with `?thread_ts=…` for a reply), the web app's (`https://app.slack.com/client/T0AAA/C0123`)
+and the desktop app's (`slack://channel?team=T0AAA&id=C0123&message=…`); a person's
+id (`U0123`, or `slack://user?team=T0AAA&id=U0123`) opens your DM with them. `--team` names the workspace, by id
 (`T0AAA`) or address (`acme`); without it slick looks in the one on screen,
 then in the others.
 

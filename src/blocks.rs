@@ -162,8 +162,9 @@ pub enum Piece {
     Divider,
     Controls(Vec<Button>),
     Image { img: ImgRef, w: u32, h: u32, title: String },
-    /// A legacy attachment: its own pieces behind a colored bar.
-    Bar(Color, Vec<Piece>),
+    /// A legacy attachment (a link's preview, an app's message): its own
+    /// pieces behind a colored bar, folded under "Show more" when long.
+    Bar(Color, Vec<Piece>, Fold),
     /// A shared or forwarded message, as its own card.
     Share(Box<Share>),
     /// An app's card for a link (Slack's work object).
@@ -203,6 +204,14 @@ pub struct Tag {
     pub text: String,
     pub color: String,
     pub icon: Option<ImgRef>,
+}
+
+/// A long attachment's fold: which one (its message's ts and place in it)
+/// and whether it is open, set by the UI before drawing it.
+#[derive(Clone, Default)]
+pub struct Fold {
+    pub key: String,
+    pub open: bool,
 }
 
 /// Where a card's Refresh is: the spinner's frame while the app answers.
@@ -252,6 +261,8 @@ pub enum Target {
     Refresh { ts: String, entity: String },
     /// An emoji: its name, for the tooltip, and what a click copies.
     Emoji(String, String),
+    /// A long attachment's Show more / Show less: its `Fold` key.
+    Fold(String),
 }
 
 /// Where an image goes, in cells from the top left of the laid-out text.
@@ -307,8 +318,8 @@ pub fn parse(m: &Message, n: &Names) -> Vec<Piece> {
             out.push(Piece::Text(paras, None));
         }
     }
-    for a in m.attachments.as_array().into_iter().flatten() {
-        out.extend(attachment(a, n, &m.ts));
+    for (i, a) in m.attachments.as_array().into_iter().flatten().enumerate() {
+        out.extend(attachment(a, n, &m.ts, i));
     }
     // Images are drawn by the UI; other files get a line.
     out
@@ -741,7 +752,7 @@ fn md_inline(s: &str) -> String {
     out
 }
 
-fn attachment(a: &Value, n: &Names, ts: &str) -> Vec<Piece> {
+fn attachment(a: &Value, n: &Names, ts: &str, i: usize) -> Vec<Piece> {
     // Its blocks are only the fallback for clients without cards.
     if let Some(c) = card(a, n, ts) {
         return vec![Piece::Card(Box::new(c))];
@@ -822,7 +833,7 @@ fn attachment(a: &Value, n: &Names, ts: &str) -> Vec<Piece> {
         }
     }
     if !inner.is_empty() {
-        out.push(Piece::Bar(color(a), inner));
+        out.push(Piece::Bar(color(a), inner, Fold { key: format!("{ts}/{i}"), open: false }));
     }
     out
 }
@@ -905,42 +916,88 @@ pub fn shared_original(m: &Message) -> Option<Target> {
     shares.filter_map(|a| origin(a).3).next()
 }
 
-/// Where a Slack permalink points: the conversation, the message and its
-/// thread. …/archives/C0123/p1760000000000100?thread_ts=1760000000.000050,
-/// or the web app's …/client/T0123/C0123 (/thread/C0123-1760000000.000050).
+/// Where a Slack link points: the workspace (an id, or the `acme` of
+/// acme.slack.com; `None` for any), the conversation (or a person, `U…`),
+/// the message and its thread. Reads a workspace's
+/// …/archives/C0123/p1760000000000100?thread_ts=1760000000.000050 (or
+/// /messages/), the web app's …/client/T0123/C0123 (/p…, /thread/C0123-…),
+/// and the desktop app's slack://channel?team=T0123&id=C0123&message=…,
+/// slack://user?team=T0123&id=U0123 and slack://app.slack.com/client/….
 pub struct Permalink {
+    pub team: Option<String>,
     pub chan: String,
     pub ts: Option<String>,
     pub thread: Option<String>,
 }
 
 pub fn permalink(url: &str) -> Option<Permalink> {
+    let url = url.trim();
+    let url = url.split('#').next().unwrap_or(url);
     let (path, query) = url.split_once('?').unwrap_or((url, ""));
-    let (host, path) = path.split_once("://")?.1.split_once('/')?;
-    if host != "slack.com" && !host.ends_with(".slack.com") {
-        return None;
+    let param = |k: &str| query.split('&').find_map(|kv| kv.strip_prefix(k)?.strip_prefix('=')).filter(|v| !v.is_empty());
+    if let Some(rest) = path.strip_prefix("slack://") {
+        if rest.starts_with("app.slack.com/") {
+            return permalink(&format!("https://{}", &url["slack://".len()..]));
+        }
+        let team = param("team").and_then(|t| slack_id(t, b"TE"));
+        return match rest.trim_end_matches('/') {
+            "channel" => Some(Permalink {
+                team,
+                chan: slack_id(param("id")?, b"CGD")?,
+                ts: param("message").or(param("ts")).and_then(slack_ts),
+                thread: param("thread_ts").and_then(slack_ts),
+            }),
+            "user" => Some(Permalink { team, chan: slack_id(param("id")?, b"UW")?, ts: None, thread: None }),
+            _ => None,
+        };
     }
-    let rest = match path.split_once('/')? {
-        ("archives", rest) => rest,
-        // client/T0123/C0123/…
-        ("client", rest) => rest.split_once('/')?.1,
-        _ => return None,
-    };
-    let mut parts = rest.split('/').filter(|p| !p.is_empty());
-    let chan = parts.next().filter(|c| c.len() > 1 && c.bytes().all(|b| b.is_ascii_alphanumeric()))?.to_string();
-    let stamp = |d: &str| (d.len() > 6 && d.bytes().all(|b| b.is_ascii_digit())).then(|| format!("{}.{}", &d[..d.len() - 6], &d[d.len() - 6..]));
-    let digits = |t: &&str| !t.is_empty() && t.bytes().all(|b| b.is_ascii_digit() || b == b'.');
-    let (mut ts, mut thread) = (None, None);
-    match parts.next() {
-        Some(p) if p.starts_with('p') => ts = stamp(&p[1..]),
-        Some("thread") => thread = parts.next().and_then(|t| t.rsplit_once('-')).map(|(_, t)| t).filter(digits).map(String::from),
-        _ => {}
+    let (host, path) = path.strip_prefix("https://").or_else(|| path.strip_prefix("http://"))?.split_once('/')?;
+    let host = host.to_ascii_lowercase();
+    let mut parts = path.split('/').filter(|p| !p.is_empty());
+    let (team, chan, mut ts, mut thread);
+    if host == "app.slack.com" {
+        (parts.next()? == "client").then_some(())?;
+        team = Some(slack_id(parts.next()?, b"TE")?);
+        chan = slack_id(parts.next()?, b"CGD")?;
+        (ts, thread) = match parts.next() {
+            Some("thread") => (None, parts.next().and_then(|t| t.rsplit_once('-')).and_then(|(_, t)| slack_ts(t))),
+            Some(p) => (slack_ts(p), None),
+            None => (None, None),
+        };
+    } else {
+        team = if host == "slack.com" { None } else { Some(host.strip_suffix(".slack.com")?.to_string()) };
+        matches!(parts.next()?, "archives" | "messages").then_some(())?;
+        chan = slack_id(parts.next()?, b"CGD")?;
+        (ts, thread) = (parts.next().and_then(slack_ts), None);
     }
-    let query = query.split('#').next().unwrap_or("");
-    thread = thread.or_else(|| query.split('&').find_map(|kv| kv.strip_prefix("thread_ts=")).filter(digits).map(String::from));
+    thread = thread.or_else(|| param("thread_ts").and_then(slack_ts));
     // A thread's own link is at its first message.
-    let ts = ts.or_else(|| thread.clone());
-    Some(Permalink { chan, ts, thread })
+    ts = ts.or_else(|| thread.clone());
+    Some(Permalink { team, chan, ts, thread })
+}
+
+/// A person's id (`U0123`, `W0123`), where a link or `slick open` can
+/// also name a conversation.
+pub fn is_person(id: &str) -> bool {
+    id.starts_with(['U', 'W'])
+}
+
+/// A Slack id starting with one of `kinds` (`C0123`), uppercase.
+fn slack_id(s: &str, kinds: &[u8]) -> Option<String> {
+    let s = s.to_ascii_uppercase();
+    (s.len() > 1 && kinds.contains(&s.as_bytes()[0]) && s.bytes().all(|b| b.is_ascii_alphanumeric())).then_some(s)
+}
+
+/// A message's ts as Slack writes it in links: `p1760000000000100`,
+/// `1760000000000100` or `1760000000.000100`.
+fn slack_ts(s: &str) -> Option<String> {
+    let d = s.strip_prefix(['p', 'P']).unwrap_or(s);
+    let digits = |x: &str| !x.is_empty() && x.bytes().all(|b| b.is_ascii_digit());
+    match d.split_once('.') {
+        Some((secs, micros)) if digits(secs) && digits(micros) => Some(d.to_string()),
+        None if digits(d) && d.len() > 6 => Some(format!("{}.{}", &d[..d.len() - 6], &d[d.len() - 6..])),
+        _ => None,
+    }
 }
 
 /// When a shared message was posted: "Today at 15:13", "October 22nd at
@@ -1481,15 +1538,40 @@ pub fn render(pieces: &[Piece], width: usize, font: Option<(u16, u16)>, base: St
                 }
                 image(&mut out, img, None, *w, *h, width, font);
             }
-            Piece::Bar(color, inner) => {
-                let sub = render(inner, width.saturating_sub(2), font, base);
+            Piece::Bar(color, inner, fold) => {
+                let mut sub = render(inner, width.saturating_sub(2), font, base);
+                let long = sub.lines.len() > FOLD_ROWS + FOLD_SLACK;
+                if long && !fold.open {
+                    cut(&mut sub, FOLD_ROWS);
+                }
                 nest(&mut out, sub, Span::styled("▎ ", Style::new().fg(*color)));
+                if long {
+                    let label = if fold.open { tr("Show less", "Mostrar menos") } else { tr("Show more", "Mostrar mais") };
+                    out.hits.push(Hit { line: out.lines.len(), x: 2, w: label.width() as u16, target: Target::Fold(fold.key.clone()) });
+                    out.lines.push(Line::from(vec![Span::raw("  "), Span::styled(label, link_style())]));
+                }
             }
             Piece::Share(s) => share_card(&mut out, s, width, font, base),
             Piece::Card(c) => card_box(&mut out, c, width, base),
         }
     }
     out
+}
+
+/// A link's preview taller than this many rows (and a few more) folds to
+/// them, as Slack folds one past ~220px.
+const FOLD_ROWS: usize = 12;
+const FOLD_SLACK: usize = 2;
+
+/// Keeps the first `rows` lines of `out`, or fewer so no picture or file
+/// card is cut in half.
+fn cut(out: &mut Out, rows: usize) {
+    let spans = out.pics.iter().map(|p| (p.line, p.rows as usize)).chain(out.cards.iter().map(|c| (c.line, 2)));
+    let rows = spans.filter(|&(line, h)| line < rows && line + h > rows).map(|(line, _)| line).min().unwrap_or(rows);
+    out.lines.truncate(rows);
+    out.pics.retain(|p| p.line + p.rows as usize <= rows);
+    out.cards.retain(|c| c.line + 2 <= rows);
+    out.hits.retain(|h| h.line < rows);
 }
 
 /// A card is at most this wide, as Slack's.
@@ -2326,4 +2408,137 @@ fn truncate(s: &str, width: usize) -> String {
     }
     out.push('…');
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn link(url: &str) -> (Option<String>, String, Option<String>, Option<String>) {
+        let l = permalink(url).unwrap_or_else(|| panic!("not a link: {url}"));
+        (l.team, l.chan, l.ts, l.thread)
+    }
+
+    fn s(v: &str) -> Option<String> {
+        Some(v.to_string())
+    }
+
+    #[test]
+    fn workspace_permalinks() {
+        assert_eq!(
+            link("https://acme.slack.com/archives/C0123/p1760000000000100?thread_ts=1760000000.000050"),
+            (s("acme"), "C0123".into(), s("1760000000.000100"), s("1760000000.000050"))
+        );
+        assert_eq!(link("https://Acme.slack.com/messages/c0123/"), (s("acme"), "C0123".into(), None, None));
+        assert_eq!(link("https://slack.com/archives/G0123#top"), (None, "G0123".into(), None, None));
+        // A thread's own link is at its first message.
+        assert_eq!(
+            link("https://acme.slack.com/archives/C0123?thread_ts=1760000000.000050&cid=C0123"),
+            (s("acme"), "C0123".into(), s("1760000000.000050"), s("1760000000.000050"))
+        );
+    }
+
+    #[test]
+    fn web_app_links() {
+        assert_eq!(link("https://app.slack.com/client/T0AAA/C0123"), (s("T0AAA"), "C0123".into(), None, None));
+        assert_eq!(
+            link("https://app.slack.com/client/T0AAA/C0123/p1760000000000100"),
+            (s("T0AAA"), "C0123".into(), s("1760000000.000100"), None)
+        );
+        assert_eq!(
+            link("https://app.slack.com/client/E0ORG/C0123/thread/C0123-1760000000.000050"),
+            (s("E0ORG"), "C0123".into(), s("1760000000.000050"), s("1760000000.000050"))
+        );
+    }
+
+    #[test]
+    fn desktop_app_links() {
+        assert_eq!(
+            link("slack://channel?team=T0AAA&id=C0123&message=1760000000000100&thread_ts=1760000000.000050"),
+            (s("T0AAA"), "C0123".into(), s("1760000000.000100"), s("1760000000.000050"))
+        );
+        assert_eq!(link("slack://user?team=T0AAA&id=U0123"), (s("T0AAA"), "U0123".into(), None, None));
+        assert_eq!(link("slack://channel?id=D0123"), (None, "D0123".into(), None, None));
+        assert_eq!(link("slack://app.slack.com/client/T0AAA/C0123"), (s("T0AAA"), "C0123".into(), None, None));
+        // A team that isn't one is ignored, not trusted.
+        assert_eq!(link("slack://channel?team=x&id=C0123").0, None);
+    }
+
+    #[test]
+    fn not_slack_links() {
+        for url in [
+            "https://example.com/archives/C0123",
+            "https://acme.slack.com/team/U0123",
+            "https://acme.slack.com/archives/X0123",
+            "https://acme.slack.com/archives/C0-23",
+            "https://app.slack.com/client/X0AAA/C0123",
+            "slack://open?team=T0AAA",
+            "slack://user?id=C0123",
+            "slack://channel?team=T0AAA",
+            "file:///etc/passwd",
+            "mailto:a@b.c",
+            "",
+        ] {
+            assert!(permalink(url).is_none(), "{url}");
+        }
+    }
+
+    #[test]
+    fn link_stamps() {
+        assert_eq!(slack_ts("p1760000000000100"), s("1760000000.000100"));
+        assert_eq!(slack_ts("1760000000000100"), s("1760000000.000100"));
+        assert_eq!(slack_ts("1760000000.000100"), s("1760000000.000100"));
+        assert_eq!(slack_ts("p123"), None);
+        assert_eq!(slack_ts("12a4567890"), None);
+        assert_eq!(slack_ts("1760000000."), None);
+        assert!(is_person("U0123") && is_person("W0123") && !is_person("C0123"));
+    }
+
+    fn bar(lines: usize, open: bool) -> Piece {
+        let paras = (0..lines).map(|i| Para::plain(vec![Seg::new(&format!("line {i}"), Style::new())])).collect();
+        Piece::Bar(Color::Blue, vec![Piece::Text(paras, None)], Fold { key: "1.0/0".into(), open })
+    }
+
+    fn fold_hits(out: &Out) -> Vec<(usize, String)> {
+        out.hits.iter().filter_map(|h| if let Target::Fold(k) = &h.target { Some((h.line, k.clone())) } else { None }).collect()
+    }
+
+    fn last_text(out: &Out) -> String {
+        out.lines.last().map(|l| l.spans.iter().map(|s| s.content.as_ref()).collect()).unwrap_or_default()
+    }
+
+    #[test]
+    fn short_preview_stays_whole() {
+        let full = render(&[bar(FOLD_ROWS + FOLD_SLACK, false)], 40, None, Style::new());
+        assert_eq!(full.lines.len(), FOLD_ROWS + FOLD_SLACK);
+        assert!(fold_hits(&full).is_empty());
+    }
+
+    #[test]
+    fn long_preview_folds_and_opens() {
+        let n = 30;
+        let folded = render(&[bar(n, false)], 40, None, Style::new());
+        assert_eq!(folded.lines.len(), FOLD_ROWS + 1);
+        assert_eq!(fold_hits(&folded), vec![(FOLD_ROWS, "1.0/0".to_string())]);
+        assert!(last_text(&folded).contains(tr("Show more", "Mostrar mais")));
+
+        let open = render(&[bar(n, true)], 40, None, Style::new());
+        assert_eq!(open.lines.len(), n + 1);
+        assert_eq!(fold_hits(&open), vec![(n, "1.0/0".to_string())]);
+        assert!(last_text(&open).contains(tr("Show less", "Mostrar menos")));
+    }
+
+    #[test]
+    fn fold_never_cuts_a_picture_in_half() {
+        let mut out = Out { lines: vec![Line::from("x"); 20], ..Default::default() };
+        let img = block_img("https://files.slack.com/a.png", "a");
+        out.pics.push(Pic { line: 10, x: 0, cols: 4, rows: 4, img: img.clone(), full: None, user: None });
+        out.pics.push(Pic { line: 2, x: 0, cols: 4, rows: 3, img, full: None, user: None });
+        out.hits.push(Hit { line: 11, x: 0, w: 1, target: Target::Copy("x".into()) });
+        cut(&mut out, 12);
+        assert_eq!(out.lines.len(), 10);
+        assert_eq!(out.pics.len(), 1);
+        assert_eq!(out.pics[0].line, 2);
+        assert!(out.hits.is_empty());
+    }
 }

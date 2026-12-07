@@ -8,6 +8,7 @@ use crate::app::{App, Event, Focus, Img, ImgRef};
 use crate::editor::Editor;
 use crate::files::{bar, Progress};
 use crate::i18n::tr;
+use crate::outbox::Gate;
 use crate::slack::{escape, Res, Slack};
 use crate::ui::{dim, draw_image, truncate};
 use crossterm::event::{KeyCode, KeyEvent};
@@ -107,7 +108,8 @@ pub enum Clip {
 
 pub enum Ev {
     Clip { to: Target, key: String, res: Res<Clip> },
-    Sent { id: u64, res: Res<()> },
+    /// Posted: the ids of its files.
+    Sent { id: u64, res: Res<Vec<String>> },
     /// A snippet's whole text, fetched for a message (`snippet`).
     Snippet(crate::snippet::Ev),
 }
@@ -158,9 +160,10 @@ fn cancelled() -> String {
 impl Slack {
     /// Slack's upload flow: an address per file, the bytes there (a slice at
     /// a time, into each file's progress), then one message holding all of
-    /// them with the text as its comment. `phase` stops it while the bytes go
-    /// up; once Slack posts the message it can no longer be cancelled.
-    pub fn upload(&self, chan: &str, thread: Option<&str>, text: &str, files: &[Up], phase: &AtomicU8, tick: &(dyn Fn() + Send + Sync)) -> Res<()> {
+    /// them with the text as its comment, once `turn` lets it (`outbox`).
+    /// `phase` stops it until Slack posts the message; from then on it can no
+    /// longer be cancelled. The files' ids when posted.
+    pub fn upload(&self, chan: &str, thread: Option<&str>, text: &str, files: &[Up], phase: &AtomicU8, turn: &Gate, tick: &(dyn Fn() + Send + Sync)) -> Res<Vec<String>> {
         // The upload address is presigned: no credentials, but room for big files.
         let agent = ureq::AgentBuilder::new()
             .timeout_connect(Duration::from_secs(20))
@@ -192,11 +195,13 @@ impl Slack {
             let title = if f.title.is_empty() { name } else { f.title.as_str() };
             done.push(serde_json::json!({ "id": id, "title": title }));
         }
+        turn.wait();
         // From here Slack posts it: too late to take back.
         if phase.compare_exchange(UPLOADING, POSTING, Ordering::SeqCst, Ordering::SeqCst).is_err() {
             return Err(cancelled());
         }
         tick();
+        let ids = done.iter().filter_map(|f| f["id"].as_str().map(String::from)).collect();
         let files = serde_json::Value::Array(done).to_string();
         let comment = escape(text);
         let mut p = vec![("files", files.as_str()), ("channel_id", chan)];
@@ -206,7 +211,7 @@ impl Slack {
         if let Some(ts) = thread {
             p.push(("thread_ts", ts));
         }
-        self.call("files.completeUploadExternal", &p).map(|_| ())
+        self.call("files.completeUploadExternal", &p).map(|_| ids)
     }
 }
 
@@ -269,8 +274,8 @@ impl App {
         let Some(to) = self.target(thread) else { return false };
         let keys: Vec<String> = self.attach.of(&to).filter(|a| a.sending.is_none()).map(|a| a.key.clone()).collect();
         if keys.is_empty() {
-            // Still going: Enter waits for them instead of sending the text alone.
-            return self.attach.of(&to).next().is_some();
+            // Any still going: the text goes after them (`outbox`).
+            return false;
         }
         let text = self.editor_for(&to).map(|e| e.take().trim().to_string()).unwrap_or_default();
         self.start_upload(to, keys, text);
@@ -332,12 +337,13 @@ impl App {
         self.attach.status = Some(status);
         let phase = Arc::new(AtomicU8::new(UPLOADING));
         self.attach.uploads.push(Upload { id, to: to.clone(), keys, text: text.clone(), phase: phase.clone() });
+        let turn = self.queue_upload(&to, id);
         let tx = self.tx.clone();
         self.spawn(move |s| {
             let tick = move || {
                 let _ = tx.send(Event::Progress);
             };
-            let res = s.upload(&to.chan, to.thread.as_deref(), &text, &files, &phase, &tick);
+            let res = s.upload(&to.chan, to.thread.as_deref(), &text, &files, &phase, &turn, &tick);
             Event::Attach(Ev::Sent { id, res })
         });
     }
@@ -363,6 +369,7 @@ impl App {
         }
         let up = self.attach.uploads.remove(i);
         self.end_upload(&up);
+        self.upload_done(id, None);
         self.restore(&up.to, &up.text);
         self.brief(tr("Upload cancelled", "Envio cancelado").into(), 3);
         self.dirty = true;
@@ -433,8 +440,9 @@ impl App {
                 let Some(i) = self.attach.uploads.iter().position(|u| u.id == id) else { return };
                 let up = self.attach.uploads.remove(i);
                 self.end_upload(&up);
+                self.upload_done(id, res.as_ref().ok().cloned());
                 match res {
-                    Ok(()) => {
+                    Ok(_) => {
                         up.keys.iter().for_each(|k| self.forget(k));
                         // The message shows once Slack has it; don't wait for the next poll.
                         match &up.to.thread {

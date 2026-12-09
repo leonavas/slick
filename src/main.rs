@@ -12,6 +12,8 @@ mod compose;
 mod config;
 #[cfg(feature = "demo")]
 mod demo;
+#[cfg(target_os = "linux")]
+mod desktop;
 mod details;
 mod edit;
 mod editor;
@@ -247,6 +249,10 @@ fn main() {
     // Only the one that owns the socket: another may have the sign-in window open.
     if owner {
         std::thread::spawn(login::purge_cache);
+    }
+    #[cfg(target_os = "linux")]
+    if owner && !demo_on() {
+        std::thread::spawn(desktop::install);
     }
     // Slick's own events (an update, the socket, the tray); each workspace has its channel.
     let (tx, rx) = mpsc::channel();

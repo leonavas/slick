@@ -1,4 +1,4 @@
-import { call, data, frame, shared } from 'pragma'
+import { call, data, shared } from 'pragma'
 import { channelLabel, fuzzyMatch, groupIds, isDm, startChannels } from '../utils/channels.js'
 import { copyText, installCommand } from '../utils/clipboard.js'
 import { dayKey } from '../utils/days.js'
@@ -13,6 +13,7 @@ let wanted = ''
 let draft = installCommand
 let posts = []
 let lockUntil = 0
+let navigated = false
 
 const lang = () => chosenLang || data?.lang || 'en'
 const label = () => words[lang()]
@@ -91,8 +92,11 @@ function open(id) {
   setCurrent(id)
   selected = id
   lockUntil = performance.now() + 1200
-  if (id === 'welcome') scrollTo({ top: 0, behavior: behavior() })
-  else document.getElementById(id).scrollIntoView({ block: 'start', behavior: behavior() })
+  navigated = true
+  queueMicrotask(() => {
+    if (id === 'welcome') scrollTo({ top: 0, behavior: behavior() })
+    else document.getElementById(id).scrollIntoView({ block: 'start', behavior: behavior() })
+  })
 }
 
 function openRow(id) {
@@ -253,48 +257,44 @@ function pageKey(event) {
 }
 
 function mount() {
-  const pending = { cancel: null, later: 0, start: 0 }
+  const reading = { id: current, later: 0, start: 0 }
 
-  const spy = () => {
-    pending.cancel = null
+  const settle = () => {
+    clearTimeout(reading.later)
     const wait = lockUntil - performance.now()
     if (wait > 0) {
-      clearTimeout(pending.later)
-      pending.later = setTimeout(spy, wait + 20)
+      reading.later = setTimeout(settle, wait + 20)
       return
     }
-    const padding = Number.parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 48
-    const line = padding + innerHeight * 0.3
-    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4
-    const ids = channels.map(({ id }) => id)
-    const reached = atEnd ? ids.at(-1) : ids.findLast(id => document.getElementById(id).getBoundingClientRect().top <= line) ?? ids[0]
     const fromSide = inSide()
-    setCurrent(reached)
-    if (selected !== reached) {
-      if (fromSide && document.activeElement !== document.getElementById('filter')) focusRow(reached)
-      else if (!fromSide) selected = reached
-    }
+    setCurrent(reading.id)
+    if (selected === reading.id) return
+    if (!fromSide) selected = reading.id
+    else if (document.activeElement !== document.getElementById('filter')) focusRow(reading.id)
   }
-  const onScroll = () => { pending.cancel ??= frame(spy) }
   const onScrollEnd = () => {
     lockUntil = 0
-    spy()
+    settle()
   }
+  const observer = new IntersectionObserver(entries => {
+    const reached = entries.findLast(entry => entry.isIntersecting)
+    if (!reached) return
+    reading.id = reached.target.id
+    settle()
+  }, { rootMargin: '-35% 0px -64% 0px' })
 
-  addEventListener('scroll', onScroll, { passive: true })
+  for (const { id } of channels) observer.observe(document.getElementById(id))
   addEventListener('scrollend', onScrollEnd)
   document.addEventListener('keydown', pageKey)
 
-  spy()
   shared.status.flash('busy', '↻ refreshing in the background…', '↻ atualizando em segundo plano…', 0)
-  pending.start = setTimeout(() => shared.status.flash('ok', '✓ up to date', '✓ tudo atualizado', 1800), 1700)
+  reading.start = setTimeout(() => shared.status.flash('ok', '✓ up to date', '✓ tudo atualizado', 1800), 1700)
 
   return () => {
-    removeEventListener('scroll', onScroll)
+    observer.disconnect()
     removeEventListener('scrollend', onScrollEnd)
     document.removeEventListener('keydown', pageKey)
-    clearTimeout(pending.later)
-    clearTimeout(pending.start)
-    pending.cancel?.()
+    clearTimeout(reading.later)
+    clearTimeout(reading.start)
   }
 }

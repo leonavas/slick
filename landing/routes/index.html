@@ -46,7 +46,8 @@
         <span class="nm">{$headName}</span>
         <span class="star" :show="$starred">★</span>
         <span class="topic">{$topic}</span>
-        <button class="pos" type="button" :aria-label="$label.toTop" @click="open('welcome')">
+        <button class="pos" type="button" @click="open('welcome')">
+          <span class="sr-only">{$label.toTop}</span>
           <span class="pips" aria-hidden="true"><for pip in $pips key=pip.id><i .done="pip.done" .now="pip.current"></i></for></span>
           <span>{$counter}</span>
           <span class="up" aria-hidden="true">↑</span>
@@ -82,7 +83,7 @@
         <p-omarchy></p-omarchy>
         <p-posts :list="$sent.omarchy"></p-posts>
       </section>
-      <section class="chan" id="dm">
+      <section class="chan" id="dm" .whole="$navigated">
         <p-changelog></p-changelog>
         <p-posts :list="$sent.dm"></p-posts>
       </section>
@@ -133,18 +134,18 @@
   .team .mark { width: 1.9em; height: 1.9em; margin-right: 1.2ch; flex: none; }
   .team .wm { height: 1.9em; width: auto; --stroke: 3; --shade: .7; }
   .team:focus-visible { outline: 1px solid var(--yellow); outline-offset: -1px; }
-  .search { display: flex; align-items: center; gap: 1ch; width: 100%; padding: 0 1ch; height: 1lh; color: var(--dim); }
+  .search { display: flex; align-items: center; gap: 1ch; width: 100%; padding: 0 1ch; height: 24px; color: var(--dim); }
   .search svg { width: 1em; height: 1em; flex: none; }
   .search .key { margin-left: auto; }
-  .search input { flex: 1; min-width: 0; color: var(--fg); background: none; outline: none; }
+  .search input { flex: 1; min-width: 0; height: 24px; color: var(--fg); background: none; outline: none; }
   .search:has(input:focus) { color: var(--fg); background: var(--surface); }
   .group { margin-top: .5lh; }
   .search + .group { margin-top: 1lh; }
-  .hdr { width: 100%; padding: 0 1ch; color: var(--dim); font-weight: 700; height: 1lh; }
+  .hdr { width: 100%; padding: 0 1ch; color: var(--dim); font-weight: 700; height: 24px; }
   .hdr.unread { color: var(--fg); }
   .row {
     display: flex; align-items: center; width: 100%;
-    padding: 0 1ch 0 3ch; height: 1lh; white-space: nowrap; color: var(--dim);
+    padding: 0 1ch 0 3ch; height: 24px; white-space: nowrap; color: var(--dim);
     transition: color .2s, background-color .2s;
   }
   .row .ico { width: 2ch; flex: none; color: var(--dim); }
@@ -193,6 +194,8 @@
     display: flex; flex-direction: column; justify-content: center; padding: .5lh 0 1.5lh;
     scroll-snap-align: start;
   }
+
+  .whole :global(.release) { content-visibility: visible; }
 
   .dock { position: sticky; bottom: var(--sh); z-index: 3; background: var(--bg); padding: .5lh 1ch .75lh; }
   .input { position: relative; border: 1px solid var(--line); border-radius: 6px; padding: .25lh 1ch .35lh; }

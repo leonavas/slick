@@ -1,3 +1,13 @@
+const weekdays = {
+  en: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
+  'pt-BR': ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'],
+}
+
+const months = {
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+  'pt-BR': ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'],
+}
+
 export function dayKey(date) {
   const month = String(date.getMonth() + 1).padStart(2, '0')
   const day = String(date.getDate()).padStart(2, '0')
@@ -18,13 +28,9 @@ export function dayLabel(key, lang) {
   yesterday.setDate(today.getDate() - 1)
   if (key === dayKey(today)) return portuguese ? 'Hoje' : 'Today'
   if (key === dayKey(yesterday)) return portuguese ? 'Ontem' : 'Yesterday'
+  const weekday = weekdays[lang][date.getDay()]
+  const monthName = months[lang][month - 1]
   const otherYear = year !== today.getFullYear()
-  if (portuguese) {
-    const label = date.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })
-    return otherYear ? `${label} de ${year}` : label
-  }
-  const weekday = date.toLocaleDateString('en-US', { weekday: 'long' })
-  const monthName = date.toLocaleDateString('en-US', { month: 'long' })
-  const label = `${weekday}, ${monthName} ${day}${ordinal(day)}`
-  return otherYear ? `${label}, ${year}` : label
+  if (portuguese) return `${weekday}, ${day} de ${monthName}${otherYear ? ` de ${year}` : ''}`
+  return `${weekday}, ${monthName} ${day}${ordinal(day)}${otherYear ? `, ${year}` : ''}`
 }

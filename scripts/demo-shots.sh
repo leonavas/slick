@@ -41,6 +41,9 @@ for n in "${names[@]}"; do
   $shot "$png/$n.png" "${steps[$n]}" >/dev/null
   # The features gallery at 1600px.
   webp "$png/$n.png" "$web/$n.webp" 50%
+  for w in 480 800; do
+    magick "$web/$n.webp" -resize "${w}x" -quality 72 -define webp:method=6 "$web/$n-$w.webp"
+  done
   # The hero: the main window without the thread pane, readable at its size.
   if [ "$n" = main ]; then
     magick "$png/main.png" -crop 2128x1880+0+0 +repage "$tmp/hero.png"

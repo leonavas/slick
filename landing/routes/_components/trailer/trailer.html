@@ -1,0 +1,74 @@
+<script>
+  let playing = false
+
+  function play() {
+    playing = true
+    queueMicrotask(() => {
+      const video = document.getElementById('trailer-video')
+      video?.play().catch(() => {})
+      video?.focus()
+    })
+  }
+</script>
+
+<div class="trailer">
+  <if $playing>
+    <video id="trailer-video" src="/trailer/slick-trailer.mp4" poster="/media/trailer-poster.webp" width="1920" height="1080" controls playsinline preload="auto" aria-label="slick trailer"></video>
+  </if>
+  <else>
+    <button class="play" type="button" @click="play">
+      <img src="/media/trailer-poster.webp" alt="" width="1920" height="1080">
+      <span class="pill">
+        <span class="tri" aria-hidden="true"></span>
+        <span>
+          <b><span lang="en">Watch the trailer</span><span lang="pt-BR">Assista ao trailer</span></b>
+          <small><span lang="en">48 seconds · sound on</span><span lang="pt-BR">48 segundos · com som</span></small>
+        </span>
+      </span>
+    </button>
+  </else>
+</div>
+
+<style>
+  .trailer { aspect-ratio: 16 / 9; container-type: inline-size; }
+  .play, video {
+    display: block; width: 100%; height: 100%; padding: 0; position: relative;
+    border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #0b0c12;
+    box-shadow: 0 18px 50px rgb(0 0 0 / .45);
+  }
+  .play { cursor: pointer; }
+  img { width: 100%; height: 100%; object-fit: cover; display: block; transition: scale .4s ease, filter .3s; }
+  .play::after { content: ""; position: absolute; inset: 0; background: rgb(11 12 18 / .38); transition: background .3s; }
+  .play:hover img, .play:focus-visible img { scale: 1.03; filter: saturate(1.15); }
+  .play:hover::after, .play:focus-visible::after { background: rgb(11 12 18 / .2); }
+  .play:focus-visible { outline: 2px solid var(--yellow); outline-offset: 3px; }
+  .pill {
+    position: absolute; z-index: 1; left: 50%; top: 50%; translate: -50% -50%;
+    display: flex; align-items: center; gap: clamp(.5rem, 2.4cqi, 1.1rem);
+    padding: clamp(.35rem, 1.2cqi, .55rem) clamp(1rem, 3.4cqi, 1.6rem) clamp(.35rem, 1.2cqi, .55rem) clamp(.35rem, 1.2cqi, .55rem);
+    border-radius: 999px; white-space: nowrap; text-align: left;
+    background: rgb(11 12 18 / .85); border: 2px solid var(--yellow);
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--yellow) 16%, transparent), 0 20px 60px rgb(0 0 0 / .6);
+    transition: scale .25s ease;
+  }
+  .play:hover .pill { scale: 1.06; }
+  .tri {
+    position: relative; flex: none; width: clamp(2.4rem, 9cqi, 4.25rem); aspect-ratio: 1; border-radius: 50%;
+    background: var(--yellow); display: grid; place-items: center;
+  }
+  .tri::before {
+    content: ""; margin-left: 12%;
+    border-left: .95rem solid #1a1712; border-block: .6rem solid transparent;
+  }
+  .tri::after {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    border: 2px solid var(--yellow); animation: ping 1.8s cubic-bezier(0, 0, .2, 1) infinite;
+  }
+  @keyframes ping { 0% { scale: 1; opacity: .9; } 80%, 100% { scale: 1.9; opacity: 0; } }
+  b { display: block; color: var(--bright); font-weight: 800; font-size: clamp(.85rem, 3cqi, 1.3rem); }
+  small { display: block; color: var(--dim); font-size: clamp(.7rem, 2cqi, .85rem); }
+  @container (max-width: 380px) { small { display: none; } }
+  @media (prefers-reduced-motion: reduce) {
+    .tri::after { animation: none; opacity: 0; }
+  }
+</style>

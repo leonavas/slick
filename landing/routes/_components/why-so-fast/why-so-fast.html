@@ -1,0 +1,28 @@
+<div>
+  <h2 class="chd"><span class="n"># why-so-fast</span><span class="t"><span lang="en">Rust, not a browser</span><span lang="pt-BR">Rust, não um navegador</span></span></h2>
+  <p-message time="10:12" you><p><span lang="en">ok, but why is it so fast?</span><span lang="pt-BR">tá, mas por que ele é tão rápido?</span></p></p-message>
+  <p-message time="10:12">
+    <p><span lang="en">Rust, mostly. Here's my <i>trust me bro benchmark</i>: slick and the Slack desktop app, same two workspaces, running side by side on my machine right now:</span><span lang="pt-BR">Rust, principalmente. Olha o meu <i>trust me bro benchmark</i>: slick e o app desktop do Slack, os mesmos dois workspaces, rodando lado a lado na minha máquina agora:</span></p>
+    <div class="snippet"><pre><span lang="en"><span class="c">                 slick    Slack</span>
+memory           73 MB    828 MB
+processes        1        10
+threads          6        124
+install          10 MB    295 MB
+cache on disk    21 MB    803 MB</span><span lang="pt-BR"><span class="c">                 slick    Slack</span>
+memória          73 MB    828 MB
+processos        1        10
+threads          6        124
+instalação       10 MB    295 MB
+cache em disco   21 MB    803 MB</span></pre></div>
+    <p><span lang="en">Here's what makes that possible:</span><span lang="pt-BR">Isto é o que torna isso possível:</span></p>
+    <ul class="quote">
+      <li><span><span lang="en"><b>Native code, not a browser.</b> slick is written in Rust and compiled ahead of time to machine code. No JavaScript engine to boot, no garbage collector pausing to clean up, nothing to warm up.</span><span lang="pt-BR"><b>Código nativo, não um navegador.</b> O slick é escrito em Rust e compilado direto para código de máquina. Nenhum motor de JavaScript para subir, nenhum coletor de lixo pausando para limpar, nada para aquecer.</span></span></li>
+      <li><span><span lang="en"><b>Light on memory.</b> About 70 MB with my two workspaces open, against 830 MB spread over Slack's 10 processes. The terminal only redraws when something on screen changed.</span><span lang="pt-BR"><b>Leve na memória.</b> Uns 70 MB com os meus dois workspaces abertos, contra 830 MB espalhados pelos 10 processos do Slack. O terminal só é redesenhado quando algo na tela mudou.</span></span></li>
+      <li><span><span lang="en"><b>Cache first.</b> Users, channels, your recent conversations and their last 50 messages are saved locally, so they're on screen before Slack answers.</span><span lang="pt-BR"><b>Cache primeiro.</b> Usuários, canais, suas conversas recentes e as últimas 50 mensagens de cada uma ficam salvos localmente, então aparecem na tela antes de o Slack responder.</span></span></li>
+      <li><span><span lang="en"><b>Never blocks.</b> Every request runs on its own thread, and Rust guarantees those threads can't corrupt each other's data. Typing and scrolling never wait on the network.</span><span lang="pt-BR"><b>Nunca trava.</b> Cada requisição roda em uma thread própria, e o Rust garante que essas threads não corrompam os dados umas das outras. Digitar e rolar nunca esperam a rede.</span></span></li>
+      <li><span><span lang="en"><b>One small binary.</b> About 10 MB (Slack installs 295 MB), no runtime to install. No webview, no Electron. A browser window shows up only to sign in.</span><span lang="pt-BR"><b>Um binário pequeno.</b> Cerca de 10 MB (o Slack instala 295 MB), sem runtime para instalar. Sem webview, sem Electron. Uma janela de navegador só aparece para fazer login.</span></span></li>
+      <li><span><span lang="en"><b>Asks for less.</b> The open conversation checks for new messages every 3 seconds and only fetches what's newer than what you have.</span><span lang="pt-BR"><b>Pede menos.</b> A conversa aberta procura mensagens novas a cada 3 segundos e só traz o que for mais novo do que você já tem.</span></span></li>
+    </ul>
+  </p-message>
+  <p-message time="10:13" you><p><span lang="en">fair.</span><span lang="pt-BR">justo.</span></p></p-message>
+</div>

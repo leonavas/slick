@@ -1,0 +1,29 @@
+<div>
+  <h2 class="chd"><span class="n"><p-omarchy-mark></p-omarchy-mark> omarchy</span><span class="t"><span lang="en">Made for your desktop</span><span lang="pt-BR">Feito para o seu desktop</span></span></h2>
+  <p-message time="12:30">
+    <p class="om-head"><p-omarchy-mark class="big"></p-omarchy-mark><span><span lang="en"><b>slick fits right into Omarchy.</b></span><span lang="pt-BR"><b>O slick se encaixa direitinho no Omarchy.</b></span></span></p>
+    <p><span lang="en">It opens like any other Omarchy TUI app: from the launcher, in its own window, with its own icon. And it follows your Omarchy theme: slick draws with your terminal's colors, so when you switch themes, slick switches with them.</span><span lang="pt-BR">Ele abre como qualquer app TUI do Omarchy: pelo launcher, na própria janela, com o próprio ícone. E segue o tema do Omarchy: o slick usa as cores do seu terminal, então quando você troca de tema, ele troca junto.</span></p>
+    <ul class="quote">
+      <li><span><span lang="en"><b>Slack in your bar.</b> The <code>leonavas.slack</code> plugin for the Omarchy bar runs on slick and shows what's waiting without opening anything.</span><span lang="pt-BR"><b>O Slack na sua barra.</b> O plugin <code>leonavas.slack</code> para a barra do Omarchy roda em cima do slick e mostra o que está esperando sem abrir nada.</span></span></li>
+      <li><span><span lang="en"><b>Slack events in Omarchy.</b> What slick receives (new messages, mentions, reactions, presence, unread counts, pauses) is passed on as events, hooks and a state file, so your own plugins and scripts can react to it and do whatever you want. The bar plugin is built on it.</span><span lang="pt-BR"><b>Eventos do Slack no Omarchy.</b> O que o slick recebe (mensagens novas, menções, reações, presença, contagem de não lidas, pausas) é repassado como eventos, hooks e um arquivo de estado, para os seus próprios plugins e scripts reagirem e fazerem o que você quiser. O plugin da barra é feito em cima disso.</span></span></li>
+    </ul>
+    <ul class="quote">
+      <li><span><span lang="en"><b>Badges.</b> Red counts unread DMs and group DMs, blue counts channel mentions. Or one combined badge, or a dot without numbers.</span><span lang="pt-BR"><b>Badges.</b> O vermelho conta as DMs e DMs em grupo não lidas, o azul conta as menções em canais. Ou um badge só, somado, ou um ponto sem números.</span></span></li>
+      <li><span><span lang="en"><b>Hover.</b> The unread conversations with their last message, mention counts and how long ago, plus the reactions to your messages. Click one to jump straight to it in slick.</span><span lang="pt-BR"><b>Hover.</b> As conversas não lidas com a última mensagem, as menções e há quanto tempo, mais as reações às suas mensagens. Clique em uma para ir direto a ela no slick.</span></span></li>
+      <li><span><span lang="en"><b>Reactions float up.</b> When someone reacts to your message, the emoji rises out of the icon, the workspace's own emoji included.</span><span lang="pt-BR"><b>Reações sobem.</b> Quando alguém reage a uma mensagem sua, o emoji sobe do ícone, incluindo os emojis da própria workspace.</span></span></li>
+      <li><span><span lang="en"><b>Click to show or hide.</b> slick lives in Omarchy's scratchpad (<kbd>Super</kbd>+<kbd>S</kbd>) and keeps running and counting while hidden. Middle click quits it.</span><span lang="pt-BR"><b>Clique para mostrar ou esconder.</b> O slick fica no scratchpad do Omarchy (<kbd>Super</kbd>+<kbd>S</kbd>) e continua rodando e contando enquanto escondido. O clique do meio fecha.</span></span></li>
+      <li><span><span lang="en"><b>Right click.</b> Launch on Login, Launch in Foreground, Open in Scratchpad, Group notifications, Show reactions, and pause notifications for 30 minutes, 1 or 2 hours, until tomorrow or until a date and time. The pause is Slack's own do-not-disturb, so it follows you to every client.</span><span lang="pt-BR"><b>Botão direito.</b> Abrir no login, abrir em primeiro plano, abrir no scratchpad, agrupar notificações, mostrar reações e pausar as notificações por 30 minutos, 1 ou 2 horas, até amanhã ou até uma data e hora. A pausa é o “não perturbe” do próprio Slack, então vale em todos os clientes.</span></span></li>
+      <li><span><span lang="en"><b>Yours to tune.</b> Icon style, badge colors, what the blue badge counts, how many rows the preview shows, all in the bar's widget settings.</span><span lang="pt-BR"><b>Do seu jeito.</b> Estilo do ícone, cores dos badges, o que o badge azul conta, quantas linhas a prévia mostra, tudo nas configurações do widget na barra.</span></span></li>
+    </ul>
+    <figure class="shot"><img src="/screens/omarchy-slack.webp" alt="The Slack plugin in the Omarchy bar: badges, the hover list, the right-click menu and reactions floating up" width="1800" height="980" loading="lazy"></figure>
+    <p><span lang="en">Install the plugin:</span><span lang="pt-BR">Instale o plugin:</span></p>
+    <p-snippet copy="omarchy plugin add https://github.com/leonavas/omarchy-slack.git &amp;&amp; omarchy plugin enable leonavas.slack --section right">omarchy plugin add https://github.com/leonavas/omarchy-slack.git
+omarchy plugin enable leonavas.slack --section right</p-snippet>
+    <p><span lang="en">Code, settings and details: <a href="https://github.com/leonavas/omarchy-slack" target="_blank" rel="noopener">github.com/leonavas/omarchy-slack</a></span><span lang="pt-BR">Código, configurações e detalhes: <a href="https://github.com/leonavas/omarchy-slack" target="_blank" rel="noopener">github.com/leonavas/omarchy-slack</a></span></p>
+    <p><span lang="en"><span class="tag">[soon]</span> In Omarchy's plugin list, a click away.</span><span lang="pt-BR"><span class="tag">[em breve]</span> Na lista de plugins do Omarchy, a um clique.</span></p>
+  </p-message>
+</div>
+
+<style>
+  .om-head .big { width: 2lh; height: 2lh; }
+</style>

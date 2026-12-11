@@ -1,0 +1,33 @@
+<script>
+  import { shared } from 'pragma'
+  import { copyText } from '../../../utils/clipboard.js'
+
+  export let copy = ''
+
+  let copied = false
+
+  async function run() {
+    const done = await copyText(copy)
+    shared.status.copyResult(done)
+    if (!done) return
+    copied = true
+    setTimeout(() => { copied = false }, 1800)
+  }
+</script>
+
+<div class="snippet">
+  <pre><slot></slot></pre>
+  <button type="button" class="act" .ok="$copied" @click="run">
+    <if $copied><span>[<span lang="en">Copied</span><span lang="pt-BR">Copiado</span>]</span></if>
+    <else><span>[<span lang="en">Copy</span><span lang="pt-BR">Copiar</span>]</span></else>
+  </button>
+</div>
+
+<style>
+  .act { min-width: 9ch; color: var(--blue); font-weight: 700; white-space: nowrap; text-align: right; }
+  .act:hover { text-decoration: underline; text-underline-offset: .2em; }
+  .act.ok { color: var(--green); }
+  @media (max-width: 760px) {
+    .act { text-align: left; }
+  }
+</style>

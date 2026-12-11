@@ -1,0 +1,34 @@
+<div>
+  <h2 class="chd"><span class="n">● advanced-setup</span><span class="t"><span lang="en">Source builds, tokens and the details</span><span lang="pt-BR">Código-fonte, tokens e os detalhes</span></span></h2>
+  <p-day date="2026-10-12"></p-day>
+  <p-message time="09:20">
+    <p><span lang="en"><b>Build from source.</b></span><span lang="pt-BR"><b>Compilar do código-fonte.</b></span></p>
+    <p><span lang="en">You need Rust, cargo and the WebKitGTK development package (<code>libwebkit2gtk-4.1-dev</code> on Debian/Ubuntu).</span><span lang="pt-BR">Você precisa do Rust, do cargo e do pacote de desenvolvimento do WebKitGTK (<code>libwebkit2gtk-4.1-dev</code> no Debian/Ubuntu).</span></p>
+    <p-snippet copy="cargo install --locked --git https://github.com/leonavas/slick">cargo install --locked --git https://github.com/leonavas/slick</p-snippet>
+  </p-message>
+  <p-message time="09:21">
+    <p><span lang="en"><b>A token or environment variables instead of the sign-in window.</b></span><span lang="pt-BR"><b>Um token ou variáveis de ambiente em vez da janela de login.</b></span></p>
+    <p><span lang="en">Put one of these in <code>~/.config/slick/config</code>:</span><span lang="pt-BR">Coloque uma destas opções em <code>~/.config/slick/config</code>:</span></p>
+    <div class="snippet"><pre><span lang="en"><span class="c"># A) internal Slack app (official): create it from
+#    slack-app-manifest.yml, install it, use the User OAuth Token</span>
+token = xoxp-…
+
+<span class="c"># B) browser session, no admin needed</span>
+token = xoxc-…
+cookie = xoxd-…</span><span lang="pt-BR"><span class="c"># A) app interno do Slack (oficial): crie a partir do
+#    slack-app-manifest.yml, instale e use o User OAuth Token</span>
+token = xoxp-…
+
+<span class="c"># B) sessão do navegador, sem precisar de admin</span>
+token = xoxc-…
+cookie = xoxd-…</span></pre></div>
+    <p><span lang="en">Or set <code>SLACK_TOKEN</code> and <code>SLACK_COOKIE</code> in the environment. You can also paste the token and the cookie straight into the sign-in screen.</span><span lang="pt-BR">Ou defina <code>SLACK_TOKEN</code> e <code>SLACK_COOKIE</code> no ambiente. Também dá para colar o token e o cookie direto na tela de login.</span></p>
+  </p-message>
+  <p-message time="09:22">
+    <p><span lang="en"><b>Your session.</b> It's saved to <code>~/.config/slick/config</code>, readable only by you. The sign-in window keeps its own profile, so signing out of Slack in your browser doesn't sign you out here. If the session expires, slick asks you to sign in again; <kbd>Ctrl</kbd>+<kbd>L</kbd> opens the same screen any time.</span><span lang="pt-BR"><b>A sua sessão.</b> Fica salva em <code>~/.config/slick/config</code>, que só você consegue ler. A janela de login tem um perfil próprio, então sair do Slack no navegador não te desconecta aqui. Se a sessão expirar, o slick pede para você entrar de novo; <kbd>Ctrl</kbd>+<kbd>L</kbd> abre a mesma tela quando quiser.</span></p>
+  </p-message>
+  <p-message time="09:23">
+    <p><span lang="en"><b>Linux and macOS.</b> The script downloads the latest release for your machine, checks its SHA-256 and puts <code>slick</code> in <code>~/.local/bin</code>, no sudo. <code>SLICK_INSTALL_DIR</code> changes the folder.</span><span lang="pt-BR"><b>Linux e macOS.</b> O script baixa a última release para a sua máquina, confere o SHA-256 e coloca o <code>slick</code> em <code>~/.local/bin</code>, sem sudo. <code>SLICK_INSTALL_DIR</code> muda a pasta.</span></p>
+    <p><span lang="en"><b>Windows.</b> It installs to <code>%LOCALAPPDATA%\Programs\slick</code> and adds it to your PATH. Use Windows Terminal (or another terminal with colors and images); there's no tray icon on Windows yet.</span><span lang="pt-BR"><b>Windows.</b> Ele instala em <code>%LOCALAPPDATA%Programsslick</code> e coloca a pasta no PATH. Use o Windows Terminal (ou outro terminal com cores e imagens); por enquanto não há ícone na bandeja no Windows.</span></p>
+  </p-message>
+</div>

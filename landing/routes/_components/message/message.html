@@ -1,0 +1,9 @@
+<article class="msg">
+  <if $you><span class="av you" aria-hidden="true">y</span></if>
+  <else><span class="av" aria-hidden="true">s</span></else>
+  <div>
+    <if $you><div><span class="who"><span lang="en">you</span><span lang="pt-BR">você</span></span><span class="time">{$time}</span></div></if>
+    <else><div><span class="who">slick</span><span class="app"> APP</span><span class="time">{$time}</span></div></else>
+    <div class="body"><slot></slot></div>
+  </div>
+</article>

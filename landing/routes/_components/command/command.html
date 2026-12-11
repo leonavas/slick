@@ -1,0 +1,54 @@
+<script>
+  import { shared } from 'pragma'
+  import { copyText, installCommand } from '../../../utils/clipboard.js'
+
+  let copied = false
+
+  async function run() {
+    const done = await copyText(installCommand)
+    shared.status.copyResult(done)
+    if (!done) return
+    copied = true
+    setTimeout(() => { copied = false }, 1800)
+  }
+</script>
+
+<div class="cmd">
+  <pre><span class="p" aria-hidden="true">$ </span>curl -fsSL https://slick.leonavas.com/install.sh | sh</pre>
+  <button class="go" type="button" .ok="$copied" @click="run">
+    <if $copied><span><span lang="en">Copied</span><span lang="pt-BR">Copiado</span></span></if>
+    <else><span><span lang="en">Copy</span><span lang="pt-BR">Copiar</span></span></else>
+  </button>
+</div>
+
+<style>
+  .cmd {
+    display: flex; align-items: stretch; width: fit-content; max-width: 100%; margin-top: 1.75rem;
+    border: 1px solid var(--yellow); background: var(--surface);
+  }
+  pre {
+    padding: .6lh 2ch; color: var(--bright);
+    white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0;
+  }
+  .p { color: var(--yellow); user-select: none; }
+  .go {
+    flex: none; min-width: 11ch; padding: 0 2ch; font-weight: 800; text-align: center;
+    background: var(--yellow); color: var(--bg); transition: filter .15s;
+  }
+  .go:hover { filter: brightness(1.08); }
+  .go.ok { background: var(--green); }
+  @media (min-width: 1200px) {
+    .cmd { font-size: .76rem; }
+    pre { white-space: pre; padding-inline: 1.5ch; }
+  }
+  @media (min-width: 1200px) and (max-width: 1499px) {
+    .cmd { font-size: .7rem; }
+  }
+  @media (max-width: 760px) {
+    .cmd { flex-direction: column; width: 100%; }
+    .go { padding: .4lh 2ch; }
+  }
+  @media (min-width: 761px) and (max-height: 820px) {
+    .cmd { margin-top: 1.25rem; }
+  }
+</style>

@@ -1,0 +1,253 @@
+<title>{data.title}</title>
+<meta name="description" :content="data.description">
+<link rel="canonical" href="https://slick.leonavas.com/">
+<meta name="robots" content="index, follow">
+<meta property="og:url" content="https://slick.leonavas.com/">
+<meta property="og:title" content="slick — ultrafast, slim and beautiful Slack TUI">
+<meta property="og:description" content="Ultrafast, slim and beautiful Slack TUI. One small Rust binary, no browser inside, with Slack's channels, DMs, threads, search and hotkeys.">
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"slick","url":"https://slick.leonavas.com/","image":"https://slick.leonavas.com/og.png","description":"slick is an ultrafast, slim and beautiful Slack client for the terminal. One small Rust binary, no browser inside: channels, DMs, threads, search, reactions and Slack's hotkeys.","applicationCategory":"CommunicationApplication","operatingSystem":"Linux, macOS, Windows","license":"https://www.apache.org/licenses/LICENSE-2.0","sameAs":"https://github.com/leonavas/slick","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+</script>
+
+<div class="session" :lang="$lang">
+  <div class="tui">
+    <nav class="side" id="side" :aria-label="$label.conversations">
+      <button class="team" type="button" aria-label="slick" @click="open('welcome')"><img class="mark" src="/favicon.svg" alt="" width="20" height="20"><p-wordmark class="wm"></p-wordmark></button>
+      <label class="search" for="filter">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"></circle><path d="M10.2 10.2 14 14" stroke-linecap="round"></path></svg>
+        <span class="sr-only">{$label.find}</span>
+        <input id="filter" name="filter" type="text" autocomplete="off" spellcheck="false" :placeholder="$label.find" :model="$wanted" @input="filterChanged" @keydown="filterKey">
+        <span class="key" aria-hidden="true">^K</span>
+      </label>
+      <for group in $groups key=group.id>
+        <div class="group">
+          <button type="button" class="hdr" .unread="group.unread" :show="group.heading" :aria-expanded="group.expanded" @click="fold(group.id)">{group.arrow} {group.label}</button>
+          <ul :show="group.open">
+            <for row in group.rows key=row.id>
+              <li>
+                <button type="button" class="row" id="row-{row.id}" .current="row.current" .unread="row.unread" .sel="row.selected" @click="openRow(row.id)" @focusin="pick(row.id)">
+                  <if row.dm><span class="ico on" role="img" :aria-label="$label.online">●</span></if>
+                  <else-if row.omarchy><span class="ico"><p-omarchy-mark></p-omarchy-mark></span></else-if>
+                  <else><span class="ico">#</span></else>
+                  <span class="name">{row.name}</span>
+                  <if row.badge><span class="count">{row.badge}</span></if>
+                </button>
+              </li>
+            </for>
+          </ul>
+        </div>
+      </for>
+      <p class="none" :show="$nothingFound">{$noMatch}</p>
+    </nav>
+
+    <div class="conv">
+      <header class="head">
+        <span class="ico">{$headIcon}</span>
+        <span class="nm">{$headName}</span>
+        <span class="star" :show="$starred">★</span>
+        <span class="topic">{$topic}</span>
+        <button class="pos" type="button" :aria-label="$label.toTop" @click="open('welcome')">
+          <span class="pips" aria-hidden="true"><for pip in $pips key=pip.id><i .done="pip.done" .now="pip.current"></i></for></span>
+          <span>{$counter}</span>
+          <span class="up" aria-hidden="true">↑</span>
+        </button>
+      </header>
+
+      <div class="log">
+      <section class="chan" id="welcome">
+        <p-welcome class="grow"></p-welcome>
+        <p-posts :list="$sent.welcome"></p-posts>
+      </section>
+      <section class="chan" id="install">
+        <p-install></p-install>
+        <p-posts :list="$sent.install"></p-posts>
+      </section>
+      <section class="chan" id="features">
+        <p-features></p-features>
+        <p-posts :list="$sent.features"></p-posts>
+      </section>
+      <section class="chan" id="hotkeys">
+        <p-hotkeys></p-hotkeys>
+        <p-posts :list="$sent.hotkeys"></p-posts>
+      </section>
+      <section class="chan" id="why-so-fast">
+        <p-why-so-fast></p-why-so-fast>
+        <p-posts :list="$sent.why_so_fast"></p-posts>
+      </section>
+      <section class="chan" id="disk-usage">
+        <p-disk-usage></p-disk-usage>
+        <p-posts :list="$sent.disk_usage"></p-posts>
+      </section>
+      <section class="chan" id="omarchy">
+        <p-omarchy></p-omarchy>
+        <p-posts :list="$sent.omarchy"></p-posts>
+      </section>
+      <section class="chan" id="dm">
+        <p-changelog></p-changelog>
+        <p-posts :list="$sent.dm"></p-posts>
+      </section>
+      <section class="chan" id="advanced">
+        <p-advanced></p-advanced>
+        <p-posts :list="$sent.advanced"></p-posts>
+      </section>
+      </div>
+
+      <div class="dock">
+        <form class="input" toolname="send_message" tooldescription="Post a message in the open channel of this demo session; it stays on this page" @submit="send">
+          <label class="sr-only" for="box">{$boxLabel}</label>
+          <textarea id="box" name="message" spellcheck="false" toolparamdescription="Text of the message, or a command such as /help or /lang pt" :rows="$boxRows" :placeholder="$boxLabel" :model="$draft" @keydown="boxKey"></textarea>
+          <button type="button" class="hint" @click="copyInstall">{$hint}</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <footer class="status">
+    <span class="left" role="status" aria-live="polite" .ok="shared.status.good" .err="shared.status.bad" .busy="shared.status.busy"><span lang="en">{shared.status.english}</span><span lang="pt-BR">{shared.status.portuguese}</span></span>
+    <span class="right">
+      <span class="hints">{$label.hints}</span>
+      <span class="lang" role="group" :aria-label="$label.language">
+        <button type="button" :aria-pressed="$isEnglish" @click="pickLang('en')">EN</button><span>|</span><button type="button" :aria-pressed="$isPortuguese" @click="pickLang('pt-BR')">PT</button>
+      </span>
+      <a class="gh" href="https://github.com/leonavas/slick" target="_blank" rel="noopener" aria-label="GitHub"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path></svg><span class="gh-name">GitHub</span></a>
+      <c-pragma-badge></c-pragma-badge>
+    </span>
+  </footer>
+</div>
+
+<style>
+  .tui {
+    display: grid;
+    grid-template-columns: 32ch minmax(0, 1fr);
+    align-items: start;
+  }
+
+  .side {
+    position: sticky; top: 0;
+    height: calc(100dvh - var(--sh));
+    border-right: 1px solid var(--line);
+    overflow-y: auto;
+    padding-bottom: 1lh;
+  }
+  .team { padding: 0 1ch; font-size: 1.15em; height: 3lh; display: flex; align-items: center; width: 100%; }
+  .team .mark { width: 1.9em; height: 1.9em; margin-right: 1.2ch; flex: none; }
+  .team .wm { height: 1.9em; width: auto; --stroke: 3; --shade: .7; }
+  .team:focus-visible { outline: 1px solid var(--yellow); outline-offset: -1px; }
+  .search { display: flex; align-items: center; gap: 1ch; width: 100%; padding: 0 1ch; height: 1lh; color: var(--dim); }
+  .search svg { width: 1em; height: 1em; flex: none; }
+  .search .key { margin-left: auto; }
+  .search input { flex: 1; min-width: 0; color: var(--fg); background: none; outline: none; }
+  .search:has(input:focus) { color: var(--fg); background: var(--surface); }
+  .group { margin-top: .5lh; }
+  .search + .group { margin-top: 1lh; }
+  .hdr { width: 100%; padding: 0 1ch; color: var(--dim); font-weight: 700; height: 1lh; }
+  .hdr.unread { color: var(--fg); }
+  .row {
+    display: flex; align-items: center; width: 100%;
+    padding: 0 1ch 0 3ch; height: 1lh; white-space: nowrap; color: var(--dim);
+    transition: color .2s, background-color .2s;
+  }
+  .row .ico { width: 2ch; flex: none; color: var(--dim); }
+  .row .ico.on { color: var(--green); }
+  .row .name { overflow: hidden; text-overflow: ellipsis; }
+  .row.unread { color: var(--bright); font-weight: 700; }
+  .row.current { color: var(--cyan); font-weight: 700; }
+  .row:hover { background: var(--surface); }
+  .count {
+    margin-left: auto; display: inline-grid; place-items: center;
+    min-width: 2.6ch; height: 1.3em; padding: 0 .8ch; border-radius: 999px;
+    font-size: .85em; font-weight: 700; line-height: 1;
+    background: var(--s-red); color: #fff;
+  }
+  .side:has(:focus-visible) .row.sel, .side:has(:focus-visible) .row.sel .ico { background: var(--fg); color: var(--bg); }
+  .side:has(:focus-visible) .row.sel .count { background: var(--bg); color: var(--s-red); }
+  .row:focus-visible { outline: none; }
+  .none { padding: 0 3ch; color: var(--dim); }
+
+  .conv { min-width: 0; display: flex; flex-direction: column; min-height: calc(100dvh - var(--sh)); }
+  .head {
+    position: sticky; top: 0; z-index: 3;
+    display: flex; gap: 1ch; align-items: center;
+    padding: 0 2ch; height: var(--hh); border-bottom: 1px solid var(--line);
+    white-space: nowrap; overflow: hidden; background: var(--bg);
+  }
+  .head .ico { color: var(--dim); }
+  .head .nm { font-weight: 700; color: var(--bright); }
+  .head .star { color: var(--yellow); }
+  .head .topic { color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+  .pos {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 1ch;
+    padding: .1lh 1ch; margin-right: -1ch; color: var(--dim); border-radius: 4px;
+  }
+  .pos:hover { background: var(--surface); color: var(--fg); }
+  .pos:focus-visible { outline: 1px solid var(--yellow); outline-offset: 1px; }
+  .pips { display: inline-flex; gap: 2px; }
+  .pips i { width: 1.1ch; height: .9em; border: 1px solid var(--line); border-radius: 1px; }
+  .pips i.done { background: var(--line); }
+  .pips i.now { background: var(--yellow); border-color: var(--yellow); }
+  .pos .up { width: 1ch; opacity: 0; transition: opacity .15s; }
+  .pos:hover .up, .pos:focus-visible .up { opacity: 1; }
+  .log { flex: 1; padding: 0 2ch; }
+  .chan {
+    min-height: calc(100dvh - var(--hh) - var(--dh) - var(--sh));
+    display: flex; flex-direction: column; justify-content: center; padding: .5lh 0 1.5lh;
+    scroll-snap-align: start;
+  }
+
+  .dock { position: sticky; bottom: var(--sh); z-index: 3; background: var(--bg); padding: .5lh 1ch .75lh; }
+  .input { position: relative; border: 1px solid var(--line); border-radius: 6px; padding: .25lh 1ch .35lh; }
+  .input:focus-within { border-color: var(--yellow); }
+  .input textarea { display: block; width: 100%; color: var(--bright); background: none; resize: none; outline: none; }
+  .input textarea::placeholder { color: var(--dim); }
+  .hint { position: absolute; right: 1.5ch; bottom: -.75lh; padding: 0 1ch; background: var(--bg); color: var(--dim); }
+  .hint:hover { color: var(--fg); }
+
+  .status {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 4;
+    display: flex; gap: 2ch; align-items: center; justify-content: space-between;
+    padding: 0 1ch; height: var(--sh); white-space: nowrap; overflow: hidden; color: var(--dim);
+    background: var(--surface);
+  }
+  .left { overflow: hidden; text-overflow: ellipsis; }
+  .left.ok { color: var(--green); }
+  .left.err { color: var(--red); }
+  .left.busy { color: var(--yellow); }
+  .right { display: flex; gap: 2ch; align-items: center; flex: none; }
+  .right button, .gh { color: var(--dim); text-decoration: none; }
+  .right button:hover, .gh:hover { color: var(--fg); }
+  .gh { display: inline-flex; align-items: center; gap: .6ch; }
+  .lang button[aria-pressed="true"] { color: var(--bright); font-weight: 700; }
+  .lang span { color: var(--line); }
+
+  @media (max-width: 1000px) {
+    .hints { display: none; }
+  }
+  @media (max-width: 760px) {
+    .tui { grid-template-columns: minmax(0, 1fr); }
+    .side {
+      z-index: 5; height: var(--hh); background: var(--bg);
+      display: flex; align-items: center; gap: 0;
+      border-right: 0; border-bottom: 1px solid var(--line);
+      overflow-x: auto; overflow-y: hidden; padding: 0;
+      scrollbar-width: none;
+    }
+    .search, .hdr, .none { display: none; }
+    .team { flex: none; width: auto; height: auto; padding: 0 1.5ch 0 1ch; }
+    .group, .search + .group { margin: 0; }
+    .group ul { display: flex; }
+    .row { padding: 0 1.5ch 0 1ch; }
+    .row .count { margin-left: 1ch; }
+    .head, .dock { display: none; }
+    .log { padding: 0 1.5ch; }
+    .left { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 1ch; background: var(--surface); pointer-events: none; visibility: hidden; }
+    .left.ok, .left.err, .left.busy { visibility: visible; }
+    .right { flex: 1; justify-content: space-between; }
+    .gh-name { display: none; }
+  }
+  @media (min-width: 761px) and (max-height: 820px) {
+    .chan { padding: 0 0 .5lh; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .row { transition: none; }
+  }
+</style>

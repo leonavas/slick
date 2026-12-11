@@ -8,7 +8,7 @@ web (landing) — the product itself is a terminal (TUI) app
 
 ## Stack
 
-Landing: static HTML/CSS/JS, no build step. Product: Rust (ratatui + crossterm, ureq).
+Landing: pragma (native HTML/CSS/JS) on a Cloudflare Worker. Product: Rust (ratatui + crossterm, ureq).
 
 ## Users
 
@@ -38,7 +38,7 @@ Confirmed (shipping today):
 - Uses the terminal's own palette (ANSI colors), so it follows the terminal theme.
 - Release binary is ~4.6 MB (LTO, stripped).
 
-Roadmap (must be labeled "coming"/"roadmap", never presented as shipping):
+Roadmap (not on the landing, never presented as shipping):
 - Customization: themes, keybindings, layout config.
 - Extensibility: plugins / scripting hooks.
 

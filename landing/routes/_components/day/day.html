@@ -1,0 +1,19 @@
+<script>
+  import { dayLabel } from '../../../utils/days.js'
+
+  export let date = ''
+
+  const english = () => dayLabel(date, 'en')
+  const portuguese = () => dayLabel(date, 'pt-BR')
+</script>
+
+<div class="day"><span class="pill"><span lang="en">{$english}</span><span lang="pt-BR">{$portuguese}</span></span></div>
+
+<style>
+  .day {
+    display: flex; align-items: center; margin-top: 1lh;
+    white-space: nowrap; color: var(--bright); font-weight: 700; font-size: 14px;
+  }
+  .day::before, .day::after { content: ""; flex: 1; border-top: 1px solid var(--line); }
+  .pill { border: 1px solid var(--line); border-radius: 999px; padding: .15em 1.5ch; min-height: 1.8em; }
+</style>

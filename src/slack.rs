@@ -10,6 +10,45 @@ use std::time::{Duration, Instant};
 
 pub type Res<T> = Result<T, String>;
 
+/// Why a call failed.
+enum Failure {
+    /// The network's doing: no answer, or not all of it.
+    Dropped(String),
+    /// Slack's answer.
+    Refused(String),
+}
+
+impl Failure {
+    fn text(self) -> String {
+        match self {
+            Self::Dropped(e) | Self::Refused(e) => e,
+        }
+    }
+
+    fn of(what: &str, e: ureq::Error) -> Self {
+        let text = format!("{what}: {e}");
+        match e {
+            ureq::Error::Transport(_) => Self::Dropped(text),
+            ureq::Error::Status(..) => Self::Refused(text),
+        }
+    }
+}
+
+/// The waits before a list's page the network dropped is asked for again.
+const PAGE_RETRIES: [Duration; 2] = [Duration::from_secs(1), Duration::from_secs(2)];
+
+/// One page of a list, asked for again when the network drops it. Only for
+/// reads: a dropped call may have reached Slack, and a message would go twice.
+fn page(ask: impl Fn() -> Result<Value, Failure>) -> Res<Value> {
+    for wait in PAGE_RETRIES {
+        match ask() {
+            Err(Failure::Dropped(_)) => std::thread::sleep(wait),
+            res => return res.map_err(Failure::text),
+        }
+    }
+    ask().map_err(Failure::text)
+}
+
 #[derive(Clone, Default, PartialEq)]
 pub struct Creds {
     pub token: String,
@@ -21,6 +60,8 @@ pub struct Creds {
 #[derive(Clone)]
 pub struct Slack {
     agent: ureq::Agent,
+    api: Arc<str>,
+    edge_api: Arc<str>,
     creds: Arc<RwLock<Creds>>,
     /// The people whose presence this workspace's socket reports (`rtm`).
     wanted: Arc<Mutex<Vec<String>>>,
@@ -482,6 +523,8 @@ impl Slack {
             .build();
         Self {
             agent,
+            api: "https://slack.com/api".into(),
+            edge_api: "https://edgeapi.slack.com/cache".into(),
             creds: Arc::new(RwLock::new(creds)),
             wanted: Default::default(),
             away: Default::default(),
@@ -578,15 +621,15 @@ impl Slack {
     }
 
     pub fn call(&self, method: &str, params: &[(&str, &str)]) -> Res<Value> {
-        self.call_once(method, params).inspect_err(|e| log_error(method, e))
+        self.call_once(method, params).map_err(Failure::text).inspect_err(|e| log_error(method, e))
     }
 
-    fn call_once(&self, method: &str, params: &[(&str, &str)]) -> Res<Value> {
+    fn call_once(&self, method: &str, params: &[(&str, &str)]) -> Result<Value, Failure> {
         #[cfg(feature = "demo")]
         if crate::demo::on() {
-            return crate::demo::call(&self.creds().token, method, params);
+            return crate::demo::call(&self.creds().token, method, params).map_err(Failure::Refused);
         }
-        let url = format!("https://slack.com/api/{method}");
+        let url = format!("{}/{method}", self.api);
         let creds = self.creds();
         let mut form: Vec<(&str, &str)> = params.to_vec();
         if creds.cookie.is_some() {
@@ -595,11 +638,11 @@ impl Slack {
         for _ in 0..8 {
             match self.authed(self.agent.post(&url)).send_form(&form) {
                 Ok(resp) => {
-                    let v: Value = resp.into_json().map_err(|e| e.to_string())?;
+                    let v: Value = resp.into_json().map_err(|e| Failure::Dropped(format!("{method}: {e}")))?;
                     if v["ok"].as_bool() == Some(true) {
                         return Ok(v);
                     }
-                    return Err(format!("{method}: {}", v["error"].as_str().unwrap_or(tr("unknown error", "erro desconhecido"))));
+                    return Err(Failure::Refused(format!("{method}: {}", v["error"].as_str().unwrap_or(tr("unknown error", "erro desconhecido")))));
                 }
                 Err(ureq::Error::Status(429, resp)) => {
                     let secs = resp
@@ -608,10 +651,10 @@ impl Slack {
                         .unwrap_or(2u64);
                     std::thread::sleep(Duration::from_secs(secs.min(30)));
                 }
-                Err(e) => return Err(format!("{method}: {e}")),
+                Err(e) => return Err(Failure::of(method, e)),
             }
         }
-        Err(format!("{method}: rate limited"))
+        Err(Failure::Refused(format!("{method}: rate limited")))
     }
 
     /// A message sent with its markup as `rich_text` blocks, like the official
@@ -643,7 +686,7 @@ impl Slack {
                 if !cursor.is_empty() {
                     p.push(("cursor", &cursor));
                 }
-                self.call(method, &p)?
+                page(|| self.call_once(method, &p)).inspect_err(|e| log_error(method, e))?
             };
             v[key].as_array().into_iter().flatten().for_each(&mut each);
             cursor = v["response_metadata"]["next_cursor"].as_str().unwrap_or("").to_string();
@@ -746,7 +789,7 @@ impl Slack {
             .map_err(|e| e.to_string())?;
         body.extend_from_slice(&data);
         write!(body, "\r\n--{boundary}--\r\n").map_err(|e| e.to_string())?;
-        let req = self.authed(self.agent.post(&format!("https://slack.com/api/{method}")));
+        let req = self.authed(self.agent.post(&format!("{}/{method}", self.api)));
         let resp = req
             .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
             .send_bytes(&body)
@@ -897,7 +940,7 @@ impl Slack {
         let mut out = Vec::new();
         let mut body = body;
         for _ in 0..50 {
-            let v = self.edge(&org, path, &body)?;
+            let v = page(|| self.edge(&org, path, &body))?;
             out.extend(v["results"].as_array().into_iter().flatten().cloned());
             match v["next_marker"].as_str().filter(|m| !m.is_empty()) {
                 Some(m) => body["marker"] = json!(m),
@@ -936,32 +979,32 @@ impl Slack {
 
     /// Slack's edge API (`edgeapi.slack.com/cache/<org>/<path>`), which the web
     /// client asks for some lists. Undocumented: only session tokens get it.
-    fn edge(&self, org: &str, path: &str, body: &Value) -> Res<Value> {
+    fn edge(&self, org: &str, path: &str, body: &Value) -> Result<Value, Failure> {
         #[cfg(feature = "demo")]
         if crate::demo::on() {
-            return crate::demo::call(&self.creds().token, &format!("edge/{path}"), &[("channel", body["channels"][0].as_str().unwrap_or(""))]);
+            return crate::demo::call(&self.creds().token, &format!("edge/{path}"), &[("channel", body["channels"][0].as_str().unwrap_or(""))]).map_err(Failure::Refused);
         }
         let mut body = body.clone();
         body["token"] = json!(self.creds().token);
-        let url = format!("https://edgeapi.slack.com/cache/{org}/{path}");
+        let url = format!("{}/{org}/{path}", self.edge_api);
         // Rate limits as in `call`.
         for _ in 0..8 {
             match self.authed(self.agent.post(&url)).send_json(&body) {
                 Ok(resp) => {
-                    let v: Value = resp.into_json().map_err(|e| e.to_string())?;
+                    let v: Value = resp.into_json().map_err(|e| Failure::Dropped(format!("edge {path}: {e}")))?;
                     if v["ok"].as_bool() == Some(true) {
                         return Ok(v);
                     }
-                    return Err(format!("edge {path}: {}", v["error"].as_str().unwrap_or(tr("unknown error", "erro desconhecido"))));
+                    return Err(Failure::Refused(format!("edge {path}: {}", v["error"].as_str().unwrap_or(tr("unknown error", "erro desconhecido")))));
                 }
                 Err(ureq::Error::Status(429, resp)) => {
                     let secs = resp.header("Retry-After").and_then(|s| s.parse().ok()).unwrap_or(2u64);
                     std::thread::sleep(Duration::from_secs(secs.min(30)));
                 }
-                Err(e) => return Err(format!("edge {path}: {e}")),
+                Err(e) => return Err(Failure::of(&format!("edge {path}"), e)),
             }
         }
-        Err(format!("edge {path}: rate limited"))
+        Err(Failure::Refused(format!("edge {path}: rate limited")))
     }
 
     /// Joins a public channel; Slack answers with it as the user now sees it.
@@ -1480,4 +1523,104 @@ fn form_encode(s: &str) -> String {
             _ => format!("%{b:02X}"),
         })
         .collect()
+}
+
+#[cfg(test)]
+mod page_tests {
+    use super::*;
+    use std::io::{BufRead, BufReader};
+    use std::net::TcpListener;
+
+    enum Answer {
+        Page(Value),
+        /// The connection closed with no answer.
+        Drop,
+        /// The connection closed halfway through the body.
+        Cut,
+    }
+    use Answer::*;
+
+    /// A client whose API is a local server giving these answers in order, and
+    /// the bodies it was sent.
+    fn server(answers: Vec<Answer>) -> (Slack, Arc<Mutex<Vec<String>>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url: Arc<str> = format!("http://{}", listener.local_addr().unwrap()).into();
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let log = asked.clone();
+        std::thread::spawn(move || {
+            for answer in answers {
+                let (mut conn, _) = listener.accept().unwrap();
+                let mut reader = BufReader::new(conn.try_clone().unwrap());
+                let mut len = 0;
+                loop {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).unwrap();
+                    if let Some(n) = line.to_lowercase().strip_prefix("content-length:") {
+                        len = n.trim().parse().unwrap();
+                    }
+                    if line.trim().is_empty() {
+                        break;
+                    }
+                }
+                let mut body = vec![0; len];
+                reader.read_exact(&mut body).unwrap();
+                log.lock().unwrap().push(String::from_utf8(body).unwrap());
+                let (text, len) = match answer {
+                    Page(v) => (v.to_string(), v.to_string().len()),
+                    Cut => ("{\"ok\":true,".to_string(), 500),
+                    Drop => continue,
+                };
+                write!(conn, "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n{text}").unwrap();
+            }
+        });
+        let mut slack = Slack::new(Creds { token: "xoxp-test".into(), cookie: None });
+        slack.api = url.clone();
+        slack.edge_api = url;
+        (slack, asked)
+    }
+
+    fn members(item: &str, next: &str) -> Answer {
+        Page(json!({ "ok": true, "members": [item], "response_metadata": { "next_cursor": next } }))
+    }
+
+    #[test]
+    fn a_dropped_page_is_asked_again_from_its_cursor() {
+        let (slack, asked) = server(vec![members("a", "p2"), Drop, Cut, members("b", "p3"), members("c", "")]);
+        assert_eq!(slack.paginate("users.list", &[], "members"), Ok(vec![json!("a"), json!("b"), json!("c")]));
+        assert_eq!(*asked.lock().unwrap(), ["", "cursor=p2", "cursor=p2", "cursor=p2", "cursor=p3"]);
+    }
+
+    #[test]
+    fn a_page_that_keeps_failing_fails_the_list() {
+        let (slack, asked) = server(vec![members("a", "p2"), Drop, Drop, Drop]);
+        assert!(slack.paginate("users.list", &[], "members").is_err_and(|e| e.starts_with("users.list: ")));
+        assert_eq!(asked.lock().unwrap().len(), 4);
+    }
+
+    #[test]
+    fn slacks_own_error_is_not_asked_again() {
+        let (slack, asked) = server(vec![members("a", "p2"), Page(json!({ "ok": false, "error": "invalid_cursor" }))]);
+        assert_eq!(slack.paginate("users.list", &[], "members"), Err("users.list: invalid_cursor".into()));
+        assert_eq!(asked.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_dropped_call_outside_a_list_is_not_repeated() {
+        let (slack, asked) = server(vec![Drop, Page(json!({ "ok": true }))]);
+        assert!(slack.call("chat.postMessage", &[("text", "hi")]).is_err());
+        assert_eq!(asked.lock().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_dropped_edge_page_is_asked_again_from_its_marker() {
+        let (slack, asked) = server(vec![
+            Page(json!({ "ok": true, "team_id": "T1" })),
+            Page(json!({ "ok": true, "results": [{ "id": "U1" }], "next_marker": "m2" })),
+            Drop,
+            Page(json!({ "ok": true, "results": [{ "id": "U2" }] })),
+        ]);
+        assert_eq!(slack.edge_members("C1"), Ok(vec!["U1".to_string(), "U2".to_string()]));
+        let asked = asked.lock().unwrap();
+        assert!(asked[2].contains("m2") && asked[2] == asked[3]);
+    }
 }

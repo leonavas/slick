@@ -43,6 +43,8 @@ const COUNTS_EVERY: Duration = Duration::from_secs(15);
 const SLACK_LOGO_PNG: &[u8] = include_bytes!("../assets/slack-logo.png");
 /// The workspace's public channels (`Directory`) are read again this often.
 const DIRECTORY_EVERY: Duration = Duration::from_secs(6 * 3600);
+/// The same after they couldn't be read.
+const DIRECTORY_RETRY: Duration = Duration::from_secs(10 * 60);
 /// How long after start they're asked for: the sidebar's own requests go first.
 const DIRECTORY_AFTER: Duration = Duration::from_secs(5);
 /// Channels you are not in shown by a search, at most.
@@ -1160,7 +1162,7 @@ impl App {
     }
 
     /// The workspace's public channels read again when stale, after a
-    /// moment at start; Ctrl+R asks now. A failure waits as long as a success.
+    /// moment at start; Ctrl+R asks now. After a failure, `DIRECTORY_RETRY`.
     fn fetch_directory(&mut self) {
         let Some(team) = self.me.as_ref().map(|m| m.team_id.clone()) else { return };
         let fresh = crate::slack::unix_now() - self.directory.at < DIRECTORY_EVERY.as_secs() as i64;
@@ -1190,7 +1192,7 @@ impl App {
                 self.directory = d;
                 self.dir_gen += 1;
             }
-            Err(_) => self.directory.at = crate::slack::unix_now(),
+            Err(_) => self.directory.at = crate::slack::unix_now() - (DIRECTORY_EVERY - DIRECTORY_RETRY).as_secs() as i64,
         }
     }
 
